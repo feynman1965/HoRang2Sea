@@ -306,6 +306,23 @@
 
                     <TextBlock TextWrapping="Wrap" Foreground="#777777" FontSize="12" Margin="0,16,0,0"
                                Text="Takes effect from the next simulation run. The setting is stored per user."/>
+
+                    <!-- 프로파일 폴더 (2026-12-02): 프로파일 고르기 창이 처음 여는 곳 -->
+                    <TextBlock Text="Profile Folder" FontSize="16" FontWeight="SemiBold" Foreground="#2C3E50" Margin="0,30,0,6"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="#555555" FontSize="13" Margin="0,0,0,10"
+                               Text="The folder that opens when you load a drive or work profile. Keep your own profile files there. The built-in profiles stay installed with the program, and a model still uses its built-in default profile when you do not load one."/>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4,0,0">
+                        <TextBlock Text="Folder" VerticalAlignment="Center" FontSize="14" Width="70"/>
+                        <TextBox Width="430" IsReadOnly="True" VerticalAlignment="Center" VerticalContentAlignment="Center" Height="26"
+                                 Text="{Binding ProfileFolderText, Mode=OneWay}" ToolTip="{Binding ProfileFolderText, Mode=OneWay}"/>
+                        <Button Content="Browse..." Margin="8,0,0,0" Padding="12,3" Command="{Binding BrowseProfileFolderCommand}"/>
+                        <Button Content="Use Built-in" Margin="6,0,0,0" Padding="12,3" Command="{Binding ResetProfileFolderCommand}"/>
+                        <Button Content="Open" Margin="6,0,0,0" Padding="12,3" Command="{Binding OpenProfileFolderCommand}"/>
+                    </StackPanel>
+
+                    <TextBlock TextWrapping="Wrap" Foreground="#8A6D3B" FontSize="12.5" Margin="0,10,0,0"
+                               Text="{Binding ProfileFolderHint, Mode=OneWay}"/>
                 </StackPanel>
             </ControlTemplate>
 

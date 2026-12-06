@@ -83,6 +83,7 @@ namespace HoRang2Sea
             };
 
             SetSciChartLicense();
+            HoRang2Sea.Services.ChartGpu.Init();   // 끊긴 원격 세션에서는 그래프를 소프트웨어로 (v2.17)
 
             base.OnStartup(e);
             Container = new Container();

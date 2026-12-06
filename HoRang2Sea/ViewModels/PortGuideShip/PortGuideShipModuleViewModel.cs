@@ -352,7 +352,7 @@ namespace HoRang2Sea.ViewModels
             {
                 Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
                 Title = "Select Speed Profile (ratio 0 to 1; one value per line at 0.001 s, or two columns: time s, value)",
-                InitialDirectory = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DefaultProfiles")
+                InitialDirectory = HoRang2Sea.Services.ProfileFile.BrowseFolder
             };
             if (openFileDialog.ShowDialog() != true) return;   // 고르지 않으면 지금 프로파일 그대로
 

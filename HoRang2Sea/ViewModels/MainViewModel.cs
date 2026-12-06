@@ -129,6 +129,89 @@ namespace HoRang2Sea.ViewModels
             }
         }
 
+        // 백스테이지 "Settings" 탭: 프로파일 폴더(2026-12-02) — 프로파일 고르기 창이 처음 여는 곳. 비우면 앱의 DefaultProfiles.
+        public ICommand BrowseProfileFolderCommand { get; private set; }
+        public ICommand ResetProfileFolderCommand { get; private set; }
+        public ICommand OpenProfileFolderCommand { get; private set; }
+
+        public bool UsesBuiltInProfileFolder => string.IsNullOrWhiteSpace(Models.AppSettings.Current.ProfileFolder);
+
+        public string ProfileFolderText => UsesBuiltInProfileFolder
+            ? $"Built-in  ({ProfileFile.BuiltInFolder})"
+            : Models.AppSettings.Current.ProfileFolder;
+
+        public string ProfileFolderHint
+        {
+            get
+            {
+                string chosen = Models.AppSettings.Current.ProfileFolder;
+                if (!string.IsNullOrWhiteSpace(chosen) && !Directory.Exists(chosen))
+                    return "This folder was not found. The built-in folder opens until it is available again.";
+                int n = 0;
+                try
+                {
+                    n = Directory.EnumerateFiles(ProfileFile.BrowseFolder)
+                                 .Count(p => p.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".csv", StringComparison.OrdinalIgnoreCase));
+                }
+                catch { /* 읽을 수 없는 폴더면 0 */ }
+                return $"{n} profile file{(n == 1 ? "" : "s")} (.txt, .csv) in this folder.";
+            }
+        }
+
+        private void BrowseProfileFolder()
+        {
+            var dlg = new OpenFolderDialog
+            {
+                Title = "Choose the folder that opens when you load a profile",
+                InitialDirectory = ProfileFile.BrowseFolder,
+                Multiselect = false
+            };
+            if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.FolderName)) return;
+            SetProfileFolder(dlg.FolderName);
+        }
+
+        private void SetProfileFolder(string folder)
+        {
+            folder = (folder ?? "").Trim();
+            // 기본 폴더를 고르면 「기본으로 되돌리기」와 같게 비워 둔다(앱을 다른 곳에 다시 설치해도 따라가게).
+            try
+            {
+                if (folder.Length > 0 && string.Equals(Path.GetFullPath(folder).TrimEnd('\\'),
+                                                       Path.GetFullPath(ProfileFile.BuiltInFolder).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                    folder = "";
+            }
+            catch { /* 경로 비교가 안 되면 고른 그대로 */ }
+            var s = Models.AppSettings.Current;
+            if (string.Equals(s.ProfileFolder ?? "", folder, StringComparison.OrdinalIgnoreCase)) { RaiseProfileFolderChanged(); return; }
+            s.ProfileFolder = folder;
+            s.Save();
+            RaiseProfileFolderChanged();
+        }
+
+        private void RaiseProfileFolderChanged()
+        {
+            RaisePropertyChanged(nameof(UsesBuiltInProfileFolder));
+            RaisePropertyChanged(nameof(ProfileFolderText));
+            RaisePropertyChanged(nameof(ProfileFolderHint));
+        }
+
+        private void OpenProfileFolder()
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = ProfileFile.BrowseFolder,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"The folder could not be opened.\n\n{ProfileFile.BrowseFolder}\n{ex.Message}", "Profile Folder",
+                                MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
         /// <summary>About 에 보이는 버전(csproj Version + 빌드한 커밋 앞 7자리).</summary>
         public string AppVersionText
         {
@@ -173,6 +256,9 @@ namespace HoRang2Sea.ViewModels
             OpenSavedConfigCommand = new DelegateCommand<SavedConfigEntry>(OpenSavedConfig);
             DeleteConfigCommand = new DelegateCommand<SavedConfigEntry>(DeleteConfig);
             BackstageOpenedCommand = new DelegateCommand(RefreshAllConfigs);
+            BrowseProfileFolderCommand = new DelegateCommand(BrowseProfileFolder);
+            ResetProfileFolderCommand = new DelegateCommand(() => SetProfileFolder(""));
+            OpenProfileFolderCommand = new DelegateCommand(OpenProfileFolder);
             SavedConfigs = new ObservableCollection<SavedConfigGroupViewModel>();
             HistoryConfigs = new ObservableCollection<SavedConfigGroupViewModel>();
             RefreshAllConfigs();
@@ -453,7 +539,7 @@ namespace HoRang2Sea.ViewModels
 
         public void RefreshSavedConfigs() => SavedConfigs = BuildConfigGroups(history: false);
         public void RefreshHistoryConfigs() => HistoryConfigs = BuildConfigGroups(history: true);
-        public void RefreshAllConfigs() { RefreshSavedConfigs(); RefreshHistoryConfigs(); }
+        public void RefreshAllConfigs() { RefreshSavedConfigs(); RefreshHistoryConfigs(); RaiseProfileFolderChanged(); }
 
         // Saved/History 목록의 ×(삭제) — 해당 .hr2v 파일 삭제 후 목록 갱신.
         private void DeleteConfig(SavedConfigEntry entry)

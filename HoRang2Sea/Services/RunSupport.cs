@@ -148,6 +148,25 @@ namespace HoRang2Sea.Services
 
         private static readonly Dictionary<string, double[]> _defaultCache = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>앱과 함께 설치되는 기본 프로파일 폴더(DefaultProfiles).</summary>
+        public static string BuiltInFolder => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DefaultProfiles");
+
+        /// <summary>프로파일 고르기 창이 처음 여는 폴더(2026-12-02). Settings 에서 고른 폴더가 있으면 그 폴더,
+        /// 고르지 않았거나 그 폴더가 없어졌으면 기본 폴더. 모델의 기본 프로파일(고르지 않았을 때 쓰는 것)은 늘 기본 폴더에서 읽는다.</summary>
+        public static string BrowseFolder
+        {
+            get
+            {
+                try
+                {
+                    string f = HoRang2Sea.Models.AppSettings.Current.ProfileFolder;
+                    if (!string.IsNullOrWhiteSpace(f) && Directory.Exists(f)) return f;
+                }
+                catch { /* 설정을 못 읽으면 기본 폴더 */ }
+                return BuiltInFolder;
+            }
+        }
+
         /// <summary>앱과 함께 설치되는 DefaultProfiles\{fileName}. 없거나 못 읽으면 null.
         /// 한 번 읽은 파일은 기억해 두고 복사본을 돌려준다(수백만 줄이라 매번 읽으면 느리다).</summary>
         public static double[] ReadDefault(string fileName)
@@ -158,7 +177,7 @@ namespace HoRang2Sea.Services
                 {
                     if (_defaultCache.TryGetValue(fileName, out var cached)) return (double[])cached.Clone();
                 }
-                string p = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "DefaultProfiles", fileName);
+                string p = Path.Combine(BuiltInFolder, fileName);
                 if (!File.Exists(p)) return null;
                 var r = Read(p);
                 if (r.Error != null) return null;
