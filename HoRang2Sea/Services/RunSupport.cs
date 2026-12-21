@@ -205,6 +205,8 @@ namespace HoRang2Sea.Services
             if (r.Resampled)
                 notes.Add($"The time step in the file is {r.SourceStep.ToString("G4", CultureInfo.InvariantCulture)} s. " +
                           $"The values were linearly interpolated to the model step of 0.001 s ({r.Values.Length:N0} points, {r.DurationSeconds:N1} s).");
+            if (r.Values.All(v => v == 0))   // 12/21 공주대 의견서 — 이전에는 전 구간 0 인 파일을 고르면 말없이 기본 프로파일로 돌았다. 이제 고른 파일 그대로 쓴다
+                notes.Add("All values in this file are 0. The model runs with this profile as it is (for example, standing still or waiting on the ground).");
 
             if (kind == ProfileKind.AltitudeNed && r.Max > 1e-6 && r.Min > -1e-6 && !quiet)
             {
@@ -226,6 +228,46 @@ namespace HoRang2Sea.Services
                 MessageBox.Show($"Profile: {r.FileName}\n\n" + string.Join("\n\n", notes), "Profile",
                                 MessageBoxButton.OK, range != null ? MessageBoxImage.Warning : MessageBoxImage.Information);
             return r.Values;
+        }
+
+        // 이 앱의 모델 이름(기본 프로파일 파일 이름 앞부분). 다른 모델 이름으로 시작하는 파일을 고르면 묻는다(12/21 공주대 의견서 —
+        // 이전에는 다른 기체의 프로파일도 말없이 들어갔다). 여러 모델이 같이 쓰는 파일(Car_ · Bus_ · Truck_ · LowSpeed_ 등)은 묻지 않는다.
+        private static readonly string[] ModelPrefixes = { "FishingBoat", "FishingShip", "PortGuideShip", "TrainingShip" };
+        private static readonly Dictionary<string, string> PrefixAlias = new(StringComparer.OrdinalIgnoreCase) { ["FishingShip"] = "FishingBoat" };
+
+        private static string ModelOfFile(string path)
+        {
+            string name = Path.GetFileName(path ?? "");
+            foreach (var p in ModelPrefixes.OrderByDescending(x => x.Length))
+                if (name.StartsWith(p + "_", StringComparison.OrdinalIgnoreCase))
+                    return PrefixAlias.TryGetValue(p, out var m) ? m : p;
+            return null;
+        }
+
+        /// <summary>고른 프로파일 파일 이름이 다른 모델 이름으로 시작하면(예: Multicopter 에서 CargoDrone_Altitude.txt) 그대로 쓸지 묻는다. 계속하면 true.</summary>
+        public static bool ConfirmForModel(string path, string model)
+        {
+            string mine = PrefixAlias.TryGetValue(model ?? "", out var mm) ? mm : model;
+            string theirs = ModelOfFile(path);
+            if (theirs == null || string.Equals(mine, theirs, StringComparison.OrdinalIgnoreCase)) return true;
+            var ans = MessageBox.Show(Application.Current?.MainWindow,
+                $"This profile seems to be made for another model.\n\nFile: {Path.GetFileName(path)} (for {theirs})\nThis model: {mine}\n\n" +
+                "A profile is made for the vehicle it was measured or designed for (speed, altitude, climb rate).\nUse this file anyway?",
+                "Profile", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            return ans == MessageBoxResult.Yes;
+        }
+
+        /// <summary>입력 화면 프로파일 창 제목에 붙이는 요약(12/21 공주대 · 홍익대 의견서). 속도면 길이 · 평균 · 최고, 그 밖에는 길이 · 최소 ~ 최대.</summary>
+        public static string Describe(string title, string source, double[] values, string unit, bool speed)
+        {
+            if (values == null || values.Length == 0) return title;
+            var inv = CultureInfo.InvariantCulture;
+            string u = string.IsNullOrEmpty(unit) ? "" : " " + unit;
+            string dur = ((values.Length - 1) * StepSeconds).ToString("#,0", inv) + " s";
+            string body = speed
+                ? $"{dur}  ·  avg {values.Average().ToString("0.#", inv)}  ·  max {values.Max().ToString("0.#", inv)}{u}"
+                : $"{dur}  ·  {values.Min().ToString("0.##", inv)} to {values.Max().ToString("0.##", inv)}{u}";
+            return $"{title}  ·  {source}  ·  {body}";
         }
 
         private static string RangeNote(Result r, ProfileKind kind)
@@ -266,6 +308,52 @@ namespace HoRang2Sea.Services
                             string.Join("\n", shown) + more +
                             "\n\nEnter a number in each cell (use '.' as the decimal separator, e.g. 0.25).",
                             "Input check", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        /// <summary>창 글에 보일 숫자: 숫자면 G12(298.14999999999998 → 298.15), 아니면 그대로(2026-12-21).</summary>
+        public static string Show(string s) => TryParse(s, out double v) ? v.ToString("G12", CultureInfo.InvariantCulture) : s;
+
+        /// <summary>Run 전에 입력값을 표의 Min ~ Max(대학 엑셀의 범위)와 견준다. 벗어나거나, 개수 칸(이름에 number · pole 이 있고 Min · Max 가 정수)에
+        /// 소수가 있으면 어느 칸인지 보여 주고 그래도 돌릴지 묻는다. 돌리면 true(2026-12-21, 공주대 의견서 — 이전에는 배터리 초기 SOC 1.5 같은 값도 말없이 돌았다).
+        /// 앱이 정하는 칸(readonly, 프로파일 자리)과 B그룹 작업 프로파일 칸, 숫자가 아닌 칸(ShowInvalid 가 따로 막음)은 보지 않는다.</summary>
+        public static bool ConfirmRanges(HoRang2Sea.Models.DatabaseDefinition db)
+        {
+            if (db?.Tables == null) return true;
+            var issues = new List<string>();
+            foreach (var t in db.Tables)
+            {
+                if (t?.Columns == null) continue;
+                foreach (var c in t.Columns)
+                {
+                    if (c == null || c.ReadOnly) continue;
+                    string n = (c.Name ?? "").ToLowerInvariant();
+                    if (n.Contains("working_rpm") || n.Contains("working_torque") || n.Contains("torque_profile") || n.Contains("rpm_profile")) continue;
+                    if (!TryParse(c.Init, out double v)) continue;
+                    bool hasMin = TryParse(c.Min, out double mn), hasMax = TryParse(c.Max, out double mx);
+                    if (hasMin && hasMax && mn > mx) { hasMin = false; hasMax = false; }   // 범위가 거꾸로 적혀 있으면 보지 않는다
+                    double tol = 1e-9 * Math.Max(1.0, Math.Max(hasMin ? Math.Abs(mn) : 0, hasMax ? Math.Abs(mx) : 0));
+                    string unit = string.IsNullOrWhiteSpace(c.Unit) || c.Unit.Trim() == "-" ? "" : " " + c.Unit.Trim();
+                    if ((hasMin && v < mn - tol) || (hasMax && v > mx + tol))
+                    {
+                        string range = hasMin && hasMax ? (mn == mx ? $"fixed at {Show(c.Min)}" : $"{Show(c.Min)} to {Show(c.Max)}") : hasMin ? $"{Show(c.Min)} or more" : $"{Show(c.Max)} or less";
+                        issues.Add($"{t.Name} / {c.Name} = {Show(c.Init)}{unit}   (range: {range})");
+                    }
+                    else if ((n.Contains("number") || System.Text.RegularExpressions.Regex.IsMatch(n, @"\bpole")) && hasMin && hasMax
+                             && mn == Math.Round(mn) && mx == Math.Round(mx) && Math.Abs(v - Math.Round(v)) > 1e-9)
+                    {
+                        issues.Add($"{t.Name} / {c.Name} = {Show(c.Init)}   (should be a whole number)");
+                    }
+                }
+            }
+            if (issues.Count == 0) return true;
+            var shown = issues.Take(10).ToList();
+            string more = issues.Count > shown.Count ? $"\n… and {issues.Count - shown.Count} more" : "";
+            var ans = MessageBox.Show(Application.Current?.MainWindow,
+                "Some inputs are outside the range given for this model (Min and Max in the input table):\n\n" +
+                string.Join("\n", shown) + more +
+                "\n\nThe model was not built or checked for these values, so the results may not be valid.\nRun anyway?",
+                "Input check", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            return ans == MessageBoxResult.Yes;
         }
     }
 
@@ -326,10 +414,12 @@ namespace HoRang2Sea.Services
                     sb.AppendLine($"{kv.Key}\t{kv.Value.ToString("R", inv)}");
                 string text = sb.ToString();
                 string latest = Path.Combine(dir, $"{model}_latest.txt");
-                File.WriteAllText(latest, text, new UTF8Encoding(false));
-                File.WriteAllText(Path.Combine(dir, $"{model}_{DateTime.Now:yyyyMMdd_HHmmss}.txt"), text, new UTF8Encoding(false));
+                // 자동 기록이라 막히면 3초까지만 기다렸다 다시 한다(FileRetry). 실행은 막지 않는다.
+                FileRetry.Run(() => File.WriteAllText(latest, text, new UTF8Encoding(false)), 3000);
+                string stamped = Path.Combine(dir, $"{model}_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+                FileRetry.Run(() => File.WriteAllText(stamped, text, new UTF8Encoding(false)), 3000);
                 // 이번 실행에 넣은 프로파일 값 그대로(HR2Tester 가 같은 값으로 돌린다). 커서 최신 한 벌만 둔다.
-                try { WriteProfiles(Path.Combine(dir, $"{model}_latest_profiles.bin"), used); } catch { }
+                try { FileRetry.Run(() => WriteProfiles(Path.Combine(dir, $"{model}_latest_profiles.bin"), used), 3000); } catch { }
                 foreach (var old in new DirectoryInfo(dir).GetFiles($"{model}_2*.txt").OrderByDescending(f => f.Name).Skip(Keep))
                 {
                     try { old.Delete(); } catch { }

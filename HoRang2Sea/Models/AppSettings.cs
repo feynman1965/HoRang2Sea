@@ -67,26 +67,24 @@ namespace HoRang2Sea.Models
         {
             Normalize();
             var p = FilePath;
-            // 바로 덮어쓰기(임시 파일 → 이름 바꾸기 안 씀). 보안 프로그램이 잠깐 잡으면 짧게 기다렸다 다시 한다.
-            int wait = 200;
-            for (int attempt = 0; attempt < 4; attempt++)
+            // 바로 덮어쓰기(임시 파일 → 이름 바꾸기 안 씀). 보안 프로그램이 잡고 있으면 FileRetry 가 짧게 기다렸다 다시 한다(합 약 20초).
+            // 세 앱이 한 파일을 같이 쓰므로 기존 파일을 못 읽으면(잡혀 있음) 다른 앱 키를 지우지 않게 읽기부터 다시 한다.
+            try
             {
-                try
+                HoRang2Sea.Services.FileRetry.Run(() =>
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(p));
+                    string old = File.Exists(p) ? File.ReadAllText(p) : null;
                     JsonObject root = null;
-                    try { if (File.Exists(p)) root = JsonNode.Parse(File.ReadAllText(p)) as JsonObject; }
+                    try { if (old != null) root = JsonNode.Parse(old) as JsonObject; }
                     catch { root = null; }   // 깨진 파일이면 새로 쓴다
                     root ??= new JsonObject();
                     if (JsonSerializer.SerializeToNode(this) is JsonObject mine)
                         foreach (var kv in mine) root[kv.Key] = kv.Value?.DeepClone();
                     File.WriteAllText(p, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-                    break;
-                }
-                catch (IOException) when (attempt < 3) { Thread.Sleep(wait); wait *= 2; }
-                catch (UnauthorizedAccessException) when (attempt < 3) { Thread.Sleep(wait); wait *= 2; }
-                catch { break; /* 저장 실패해도 실행에는 지장 없도록 무시 */ }
+                });
             }
+            catch { /* 저장 실패해도 실행에는 지장 없도록 무시 */ }
             GenericPortDllModel.RecordStepInterval = RecordStepInterval;
         }
 

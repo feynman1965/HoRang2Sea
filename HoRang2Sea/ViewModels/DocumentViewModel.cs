@@ -38,6 +38,12 @@ namespace HoRang2Sea.ViewModels
         public bool IsSimulationActive => RunModel?.IsSimulationActive == true;
         /// <summary>계산을 멈추고 DLL 을 내린다(그래프 · 멈춘 위치 · 기록은 남김).</summary>
         public void StopSimulation() { try { RunModel?.StopCalculation(keepResults: true); } catch { } }
+        /// <summary>계산 모델이 붙은 탭인지(시작 화면 등이 아니라).</summary>
+        public bool IsModelDocument => RunModel != null;
+        /// <summary>CSV 로 내보내지 않은 결과가 있는지(탭 · 앱을 닫을 때 묻는다, 12/21).</summary>
+        public bool HasUnexportedResults => RunModel?.HasUnexportedResults == true;
+        /// <summary>입력 표에서 값을 고쳤을 때 PropertyView 가 부른다. 모델 VM 이 '다시 실행' 표시를 한다(12/21 공주대 의견서).</summary>
+        public virtual void OnInputEdited() { }
 
         /// <summary>실행 · 일시정지 중이면 알리고 true(그 동작을 하지 않음). 실행 중에 바꾼 프로파일 · 설정 · 모드는
         /// 이번 실행에 들어가지 않아 화면과 실제가 달라지므로 막는다(2026-10-05).</summary>
@@ -52,7 +58,15 @@ namespace HoRang2Sea.ViewModels
 
         protected override bool ConfirmClose()
         {
-            if (!IsSimulationActive) return true;
+            if (!IsSimulationActive)
+            {
+                // 내보내지 않은 결과가 있으면 묻는다(12/21 공주대 · 해양대 의견서 — 이전에는 실행 중일 때만 물었다)
+                if (!HasUnexportedResults) return true;
+                var r0 = System.Windows.MessageBox.Show(System.Windows.Application.Current?.MainWindow,
+                    $"The results in '{DisplayName}' were not exported to CSV.\n\nClose the tab anyway? The results will be lost.",
+                    "Close", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question, System.Windows.MessageBoxResult.No);
+                return r0 == System.Windows.MessageBoxResult.Yes;
+            }
             var r = System.Windows.MessageBox.Show(System.Windows.Application.Current?.MainWindow,
                 $"A simulation is running in '{DisplayName}'.\n\nStop it and close the tab? Results that were not exported will be lost.",
                 "Close", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);

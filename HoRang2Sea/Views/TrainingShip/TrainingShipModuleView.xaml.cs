@@ -160,9 +160,26 @@ namespace HoRang2Sea.Views
 
                 // 차트 모디파이어 추가 (선택 사항)
                 var modifiers = new ModifierGroup();
-                modifiers.ChildModifiers.Add(new ZoomPanModifier());
+                // 결과 그래프와 같은 마우스: 끌기 = 확대 상자, 오른쪽 끌기 = 이동, 휠 = 확대, 두 번 누르기 = 맞춤(12/21 해양대 · 디에스필터 의견서 —
+                // 이전에는 끌기 = 이동뿐이라 프로파일을 확대해 볼 수 없었다)
+                modifiers.ChildModifiers.Add(new RubberBandXyZoomModifier { ExecuteOn = ExecuteOn.MouseLeftButton });
+                modifiers.ChildModifiers.Add(new ZoomPanModifier { ExecuteOn = ExecuteOn.MouseRightButton, ClipModeX = SciChart.Charting.ClipMode.None });
+                modifiers.ChildModifiers.Add(new MouseWheelZoomModifier());
+                modifiers.ChildModifiers.Add(new ZoomExtentsModifier { ExecuteOn = ExecuteOn.MouseDoubleClick });
                 modifiers.ChildModifiers.Add(new RolloverModifier());
                 sciChartSurface.ChartModifier = modifiers;
+                var __hint = new TextAnnotation
+                {
+                    Text = "Drag: zoom box  ·  Right-drag: pan  ·  Wheel: zoom  ·  Double-click: fit",
+                    CoordinateMode = AnnotationCoordinateMode.Relative, X1 = 1.0, Y1 = 0.0,
+                    HorizontalAnchorPoint = HorizontalAnchorPoint.Right, VerticalAnchorPoint = VerticalAnchorPoint.Top,
+                    FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(0x90, 0xA4, 0xAE)), Background = Brushes.Transparent,
+                    BorderThickness = new Thickness(0), IsEditable = false, IsHitTestVisible = false, Margin = new Thickness(0, 2, 6, 0), IsHidden = true,
+                };
+                sciChartSurface.Annotations.Add(__hint);
+                // 안내 글은 마우스를 그래프에 올렸을 때만(늘 띄우면 작은 그래프에서 선과 겹친다, 12/21)
+                sciChartSurface.MouseEnter += (__s, __e) => __hint.IsHidden = false;
+                sciChartSurface.MouseLeave += (__s, __e) => __hint.IsHidden = true;
 
                 // panel의 Content로 SciChartSurface 설정
                 panel.Content = sciChartSurface;

@@ -146,7 +146,7 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="History" FontSize="32" FontFamily="Segoe UI Light" Margin="0,18,0,4" Foreground="#2C3E50"/>
-                    <TextBlock Grid.Row="1" Text="Automatically captured each time you Run a simulation (latest 20 per model). Click to restore, or delete." FontSize="13" Foreground="#5F6B73" Margin="0,0,0,14"/>
+                    <TextBlock Grid.Row="1" Text="Automatically captured each time you Run a simulation, with how the run ended and how many inputs you changed (point at an entry to see them). Only the latest 20 per model are kept and older ones are removed, so use Save Config to keep one. Click to restore, or delete." TextWrapping="Wrap" FontSize="13" Foreground="#5F6B73" Margin="0,0,0,14"/>
                     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,10">
                         <ItemsControl ItemsSource="{Binding HistoryConfigs}">
                             <ItemsControl.ItemTemplate>
@@ -156,7 +156,7 @@
                                         <ItemsControl ItemsSource="{Binding Items}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Border Margin="0,2" Padding="12,9">
+                                                    <Border Margin="0,2" Padding="12,9" ToolTip="{Binding Details}" ToolTipService.ShowDuration="60000">
                                                         <Border.Style>
                                                             <Style TargetType="Border">
                                                                 <Setter Property="Background" Value="White"/>

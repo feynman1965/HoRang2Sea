@@ -169,6 +169,7 @@ namespace HoRang2Sea.ViewModels
 
         private void UpdateLayoutVisibility()
         {
+            MarkResultsChanged();   // 실행 뒤 레이아웃을 바꾸면 '다시 실행' 표시(12/21)
             RaisePropertyChanged(nameof(IsLayout_D0_C0_Visible));
             RaisePropertyChanged(nameof(IsLayout_D0_C1_Visible));
             RaisePropertyChanged(nameof(IsLayout_D1_C0_Visible));
@@ -339,7 +340,7 @@ namespace HoRang2Sea.ViewModels
         private void UpdateVelocityLineDataSeries()
         {
 
-            if (_uploadedVelocityLines == null || _uploadedVelocityLines.Length == 0 || _uploadedVelocityLines.All(value => value == 0))
+            if (_uploadedVelocityLines == null || _uploadedVelocityLines.Length == 0 || (_lastDriveModePath == null && _uploadedVelocityLines.All(value => value == 0)))   // 고른 파일은 전부 0 이어도 그대로(정차 · 지상 대기, 12/21 공주대 의견서)
             {
                 SetDefaultVelocity();   // 이전에는 여기서 차트를 다시 그리지 않아 화면과 실제 프로파일이 달랐다
             }
@@ -363,6 +364,7 @@ namespace HoRang2Sea.ViewModels
                 }
 
                 ChartRefreshRequested?.Invoke();
+                UpdateProfileCaption();
 
 
             }
@@ -405,12 +407,14 @@ namespace HoRang2Sea.ViewModels
                 InitialDirectory = HoRang2Sea.Services.ProfileFile.BrowseFolder
             };
             if (openFileDialog.ShowDialog() != true) return;   // 고르지 않으면 지금 프로파일 그대로
+            if (!ProfileFile.ConfirmForModel(openFileDialog.FileName, "FishingBoat")) return;   // 다른 모델의 프로파일이면 묻는다(12/21 공주대 의견서)
 
             // 검사 · 보간 · 범위 안내(RunSupport.ProfileFile). 못 읽으면 지금 프로파일을 그대로 둔다
             // (2026-10-05 — 이전에는 못 읽은 줄을 0으로 넣고, 시간 열이 있어도 한 줄 = 1 ms 로 읽었다)
             var values = ProfileFile.ReadForUi(openFileDialog.FileName, ProfileKind.SpeedRatio);
             if (values == null) return;
             _lastDriveModePath = openFileDialog.FileName;
+            MarkResultsChanged();
             _uploadedVelocityLines = values;
             UpdateVelocityLineDataSeries();
         }
@@ -421,6 +425,7 @@ namespace HoRang2Sea.ViewModels
         public void RemoveText()
         {
             if (BlockWhileRunning("removing the profile")) return;
+            MarkResultsChanged();
             _uploadedVelocityLines = null;
             _lastDriveModePath = null;   // 설정 저장 시 지운 파일 경로가 남지 않게
             SetDefaultVelocity();
@@ -842,8 +847,33 @@ namespace HoRang2Sea.ViewModels
         public double SimProgressWidth { get => _simProgressWidth; set { if (_simProgressWidth != value) { _simProgressWidth = value; RaisePropertyChanged(nameof(SimProgressWidth)); } } }
         private System.Windows.Media.Brush _simStatusBrush = System.Windows.Media.Brushes.Gray;
         public System.Windows.Media.Brush SimStatusBrush { get => _simStatusBrush; set { _simStatusBrush = value; RaisePropertyChanged(nameof(SimStatusBrush)); } }
+        // 실행 뒤에 입력 · 레이아웃 · 프로파일을 바꾸면 지난 결과가 지금 입력과 다르다고 표시한다(12/21 공주대 의견서 —
+        // 이전에는 바꾼 뒤에도 'Done 100%' 와 지난 그래프가 그대로 남아 새 조건의 결과처럼 보였다)
+        private void MarkResultsChanged()
+        {
+            if (BaseMWModel is GenericPortDllModel __a && __a.IsSimulationActive) { _changedDuringRun = true; return; }   // 실행 중에 고치면 끝난 뒤 표시
+            if (!(BaseMWModel is GenericPortDllModel __m) || !__m.HasRecordedData) return;
+            if (_simTimer != null && _simTimer.IsEnabled) UpdateSimStatus();   // 막 끝난 실행의 상태 · History 결과를 먼저 적는다
+            __m.ResultsOutdated = true;
+            _simTimer?.Stop();
+            SimStateText = "Inputs changed: run again";
+            SimPercentText = "";
+            SimStatusBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xC7, 0x7B, 0x30));
+        }
+        public override void OnInputEdited() => MarkResultsChanged();
+        private bool _changedDuringRun;   // 실행 · 일시정지 중에 입력을 고쳤는지(이번 실행에는 들어가지 않는다)
+        private string _historyFile;   // 이번 실행의 History 파일. 끝나면 결과(Done · Stopped · NaN)를 적는다(12/21 공주대 의견서)
+
+        // 입력 화면 프로파일 창 제목 = 프로파일 이름 · 길이 · 값 범위(12/21 공주대 · 홍익대 의견서 — 어떤 프로파일이 들어가 있는지 보이게)
+        private string _profileCaption = "Speed Profile";
+        public string ProfileCaption { get => _profileCaption; private set { if (_profileCaption != value) { _profileCaption = value; RaisePropertyChanged(nameof(ProfileCaption)); } } }
+        private void UpdateProfileCaption()
+        {
+            try { ProfileCaption = ProfileFile.Describe("Speed Profile", ProfileSourceLabel, _uploadedVelocityLines, "(speed ratio)", false); } catch { }
+        }
         private void StartSimMonitor()
         {
+            _changedDuringRun = false;
             _simStart = DateTime.Now;
             _simTotalSteps = (_uploadedVelocityLines != null && _uploadedVelocityLines.Length > 0) ? _uploadedVelocityLines.Length : LinesLength;
             if (_simTimer == null)
@@ -863,7 +893,7 @@ namespace HoRang2Sea.ViewModels
             bool started = (DateTime.Now - _simStart).TotalMilliseconds > 800;
             SimProgressWidth = prog * SimBarWidth;
             SimPercentText = prog.ToString("P0");
-            SimTimeText = $"{step * 0.001:F0} / {_simTotalSteps * 0.001:F0} s";
+            SimTimeText = $"{step * 0.001:F0} / {_simTotalSteps * 0.001:F0} s   (recorded every {mw.RunRecordInterval * 0.001:0.###} s)";   // 12/21 공주대 의견서
 
             if (mw.IsPause)
             {
@@ -875,14 +905,17 @@ namespace HoRang2Sea.ViewModels
                 if (prog >= 0.98)
                 {
                     SimStateText = "Done"; SimProgressWidth = SimBarWidth; SimPercentText = "100%";
+                    if (_historyFile != null) { var __hf = _historyFile; _historyFile = null; string __r = $"Done, {_simTotalSteps * 0.001:F0} s"; System.Threading.Tasks.Task.Run(() => VehicleSaveData.WriteRunResult(__hf, __r)); }   // History 에 결과(12/21)
                     SimStatusBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2E, 0x6D, 0xB4));
                 }
                 else
                 {
                     SimStateText = mw.NaNDetected ? "Stopped (NaN)" : "Stopped";
+                    if (_historyFile != null) { var __hf = _historyFile; _historyFile = null; string __r = mw.NaNDetected ? $"Stopped: NaN at {mw.NaNStep * 0.001:F1} s" : $"Stopped at {step * 0.001:F0} s"; System.Threading.Tasks.Task.Run(() => VehicleSaveData.WriteRunResult(__hf, __r)); }
                     SimStatusBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x78, 0x90, 0x9C));
                 }
                 _simTimer?.Stop();
+                if (_changedDuringRun) { _changedDuringRun = false; MarkResultsChanged(); }   // 실행 중에 고친 입력은 이번 결과에 없다(12/21)
             }
             else
             {
@@ -936,6 +969,9 @@ namespace HoRang2Sea.ViewModels
                     return;
                 }
 
+                // 표의 Min ~ Max 를 벗어난 입력이나 개수 칸의 소수가 있으면 묻는다(12/21 공주대 의견서)
+                if (!GridInput.ConfirmRanges(Database)) return;
+
                 // 새로운 계산 시작
                 Debug.WriteLine("FishingBoat: 새로운 계산 시작");
 
@@ -966,7 +1002,7 @@ namespace HoRang2Sea.ViewModels
                     Debug.WriteLine($"FishingBoat: 그래프 초기화 실패: {ex.Message}");
                 }
 
-                if (_uploadedVelocityLines == null || _uploadedVelocityLines.All(value => value == 0))
+                if (_uploadedVelocityLines == null || (_lastDriveModePath == null && _uploadedVelocityLines.All(value => value == 0)))   // 고른 파일은 전부 0 이어도 그대로(정차 · 지상 대기, 12/21 공주대 의견서)
                 {
                     SetDefaultVelocity();
                 }
@@ -1019,6 +1055,7 @@ namespace HoRang2Sea.ViewModels
                     string __src = __g?.ProfileSource ?? "";
                     if (__src.StartsWith("(work mode") && __g.ExtraProfileSources.Count > 0) __src = "Work · " + string.Join(" / ", __g.ExtraProfileSources.Values);
                     string __title = CurrentLayoutName + (__src.Length > 0 ? " · " + __src : "");
+                    if (__g != null) __g.RunTitle = __title;   // CSV 옆 _info.txt 에 적는다(12/21)
                     if (ChartViewModel != null) ChartViewModel.ChartTitleText = __title;
                     if (XYChartViewModel != null) XYChartViewModel.ChartTitleText = __title;
                     if (YXChartViewModel != null) YXChartViewModel.ChartTitleText = __title;
@@ -1144,9 +1181,30 @@ namespace HoRang2Sea.ViewModels
         }
 
         // Run 시 현재 입력 스냅샷을 History에 자동 저장(직전과 동일하면 skip, 최근 20개 유지).
+        /// <summary>리본 Reset Inputs: 바꿀 수 있는 입력을 이 모델의 기본값으로(레이아웃과 불러온 프로파일은 그대로). 실행 중이면 막고, 바꿀 것을 보여 주고 묻는다(12/21 공주대 의견서).</summary>
+        public void OnClickResetInputsButton()
+        {
+            if (BlockWhileRunning("resetting the inputs")) return;
+            var __def = GetDatabaseDefinition();
+            var (__n, __list) = VehicleSaveData.DiffInputs(Database, __def);
+            if (__n == 0)
+            {
+                System.Windows.MessageBox.Show(System.Windows.Application.Current?.MainWindow, "All inputs already have the default values of this model.", "Reset Inputs",
+                                               System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+                return;
+            }
+            var __lines = (__list ?? "").Split('\n');
+            string __shown = string.Join("\n", __lines.Take(12)) + (__lines.Length > 12 ? "\n…" : "");
+            if (System.Windows.MessageBox.Show(System.Windows.Application.Current?.MainWindow,
+                    $"Set {__n} input{(__n == 1 ? "" : "s")} back to the default values of this model?\n\n{__shown}\n\nThe layout and the loaded profile stay as they are.",
+                    "Reset Inputs", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question, System.Windows.MessageBoxResult.No) != System.Windows.MessageBoxResult.Yes) return;
+            VehicleSaveData.RestoreDefaults(Database, __def);
+            MarkResultsChanged();
+        }
+
         public override void SaveConfigToHistory()
         {
-            try { var __d = BuildSaveData(); __d.Summary = ChartViewModel?.ChartTitleText; __d.SaveToHistory("FishingBoat"); } catch { }
+            try { var __d = BuildSaveData(); var (__n, __chg) = VehicleSaveData.DiffInputs(Database, GetDatabaseDefinition()); __d.ChangedInputs = __chg; __d.Summary = ChartViewModel?.ChartTitleText + (__n > 0 ? $"  ·  {__n} input{(__n == 1 ? "" : "s")} changed" : ""); _historyFile = __d.SaveToHistory("FishingBoat"); } catch { }   // 바꾼 입력 수 · 목록(12/21 공주대 의견서)
         }
 
         public void OnClickLoadButton()
@@ -1214,12 +1272,34 @@ namespace HoRang2Sea.ViewModels
                 ControlLayout = saveData.ControlLayout;
                 RestoreProfile(saveData.DriveModePath);
                 UpdateLayoutVisibility();
+                MarkResultsChanged();
                 System.Windows.MessageBox.Show("Load complete", "Load", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 System.Windows.MessageBox.Show($"Load failed: {ex.Message}", "Error", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
             }
+        }
+
+        // 그래프 · 값 표에 올린 변수 이름(CSV 내보내기 창의 [Graph variables] 단추, 12/21 해양대 의견서)
+        private List<string> GraphVariableNames()
+        {
+            var names = new List<string>();
+            void AddNames(System.Collections.Generic.IEnumerable<string> src)
+            {
+                if (src == null) return;
+                foreach (var s in src)
+                    if (!string.IsNullOrEmpty(s) && !names.Contains(s)) names.Add(s);
+            }
+            try
+            {
+                AddNames(ChartViewModel?.ChartYItems);
+                AddNames(XYChartViewModel?.ChartXItems); AddNames(XYChartViewModel?.ChartYItems);
+                AddNames(YXChartViewModel?.ChartXItems); AddNames(YXChartViewModel?.ChartYItems);
+                AddNames(GridViewModel?.GridItems);
+            }
+            catch { }
+            return names;
         }
 
         public void OnExportCsvButton()
@@ -1236,7 +1316,8 @@ namespace HoRang2Sea.ViewModels
                 if (dialog.ShowDialog() == true)
                 {
                     HoRang2Sea.Models.GenericPortDllModel.LastExportDirectory = System.IO.Path.GetDirectoryName(dialog.FileName) ?? HoRang2Sea.Models.GenericPortDllModel.LastExportDirectory;
-                    var optsDlg = new HoRang2Sea.Views.CsvExportOptionsDialog(model.RecordedStepCount, model.RecordedHeaders.ToList())
+                    var optsDlg = new HoRang2Sea.Views.CsvExportOptionsDialog(model.RecordedStepCount, model.RecordedHeaders.ToList(), model.RunRecordInterval, GraphVariableNames(),
+                        model.ResultsOutdated ? "The inputs were changed after this run. The CSV contains the results of the last run; the _info.txt file next to it describes that run." : null)
                     {
                         Owner = System.Windows.Application.Current?.MainWindow
                     };
@@ -1248,7 +1329,7 @@ namespace HoRang2Sea.ViewModels
                         try
                         {
                             model.ExportToCsv(__exPath, __exSi, __exSs, __exEs, __exVars);
-                            __exDisp?.Invoke(() => System.Windows.MessageBox.Show("CSV export complete", "Export", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information));
+                            __exDisp?.Invoke(() => System.Windows.MessageBox.Show("CSV export complete" + (model.LastExportInfoPath != null ? "\n\nThe run conditions (inputs, profile, units) were saved next to it:\n" + System.IO.Path.GetFileName(model.LastExportInfoPath) : ""), "Export", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information));
                         }
                         catch (System.Exception __exEx)
                         {

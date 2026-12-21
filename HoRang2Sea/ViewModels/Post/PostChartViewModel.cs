@@ -247,6 +247,9 @@ namespace HoRang2Sea.ViewModels
         public void OnChartProperty()
         {
             _isPropertyDialogOpen = true;
+            // 12/21: 지난번 검색어가 남아 목록이 비면 창이 안 열려 단추가 먹통이 됐다(하이어스 사용의견서, 지상 앱과 같은 고침). 열 때마다 검색어를 비운다.
+            _searchKeyword = string.Empty;
+            RaisePropertyChanged(nameof(SearchKeyword));
             try
             {
                 List<string> newItems = null;
@@ -428,10 +431,10 @@ namespace HoRang2Sea.ViewModels
                 // X축이 변수면 그 변수의 기록값을, 없으면(TimeX) 시간(step*0.001)을 x로 사용. x/y 모두 매 100스텝 샘플이라 인덱스 정렬.
                 if (backfill && BaseMWModel is GenericPortDllModel recModel)
                 {
-                    var yRec = __snap != null ? SnapSeries(__snap, recModel.RecordedColumn(Chartitem)) : recModel.GetRecordedSeries(Chartitem);
+                    var yRec = __snap != null ? SnapSeries(__snap, recModel.RecordedColumn(Chartitem), recModel.RunRecordInterval) : recModel.GetRecordedSeries(Chartitem);
                     System.Collections.Generic.List<(double x, double y)> xRec =
                         (UseXAxisVariable && ChartXItems.Count > 0)
-                            ? (__snap != null ? SnapSeries(__snap, recModel.RecordedColumn(ChartXItems[0])) : recModel.GetRecordedSeries(ChartXItems[0])) : null;
+                            ? (__snap != null ? SnapSeries(__snap, recModel.RecordedColumn(ChartXItems[0]), recModel.RunRecordInterval) : recModel.GetRecordedSeries(ChartXItems[0])) : null;
                     int n = (xRec != null) ? System.Math.Min(yRec.Count, xRec.Count) : yRec.Count;
                     for (int k = 0; k < n; k++)
                     {
@@ -480,11 +483,11 @@ namespace HoRang2Sea.ViewModels
         }
 
         // 기록 스냅샷에서 변수 하나의 (시각, 값) — 되채움용. 차트는 0.1초 간격까지만(기록 간격이 더 촘촘해도).
-        private static List<(double x, double y)> SnapSeries(List<double[]> rows, int col)
+        private static List<(double x, double y)> SnapSeries(List<double[]> rows, int col, int runIv)
         {
             var res = new List<(double x, double y)>();
             if (rows == null || col <= 0) return res;
-            int iv = GenericPortDllModel.RecordStepInterval < 1 ? 1 : GenericPortDllModel.RecordStepInterval;
+            int iv = runIv < 1 ? 1 : runIv;   // 이번 Run 의 기록 간격(12/21)
             foreach (var r in rows)
             {
                 if (col >= r.Length) continue;
@@ -526,7 +529,7 @@ namespace HoRang2Sea.ViewModels
                 int c = rec.RecordedColumn(d.SeriesName);
                 if (c > 0) cols.Add((d, c));
             }
-            int iv = GenericPortDllModel.RecordStepInterval;
+            int iv = rec.RunRecordInterval;   // 이번 Run 의 기록 간격(12/21)
             double lastT = -1;
             foreach (var row in _rowBuf)
             {

@@ -184,6 +184,9 @@ namespace HoRang2Sea.ViewModels
         public void OnGridProperty()
         {
             _isPropertyDialogOpen = true;
+            // 12/21: 지난번 검색어가 남아 목록이 비면 창이 안 열려 단추가 먹통이 됐다(하이어스 사용의견서, 지상 앱과 같은 고침). 열 때마다 검색어를 비운다.
+            _searchKeyword = string.Empty;
+            RaisePropertyChanged(nameof(SearchKeyword));
             try
             {
                 List<string> newItems = null;

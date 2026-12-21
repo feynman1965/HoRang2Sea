@@ -10,6 +10,8 @@ namespace HoRang2Sea.Views
 {
     /// <summary>
     /// CSV export options dialog: 변수 선택 + 샘플링 (step/시간 토글) + 시간 범위.
+    /// 2026-12-21(공주대 · 해양대 의견서): 기본 간격 = 이번 Run 의 기록 간격(이전에는 늘 100 이라 Settings 에서 더 촘촘히 기록해도
+    /// CSV 는 0.1초 간격이었다), [Graph variables] = 그래프에 띄운 변수만 고르기, 실행 뒤 입력을 바꿨으면 맨 위에 알림.
     /// </summary>
     public class CsvExportOptionsDialog : Window
     {
@@ -33,14 +35,21 @@ namespace HoRang2Sea.Views
         public CsvExportOptionsDialog(int totalSteps) : this(totalSteps, null) { }
 
         public CsvExportOptionsDialog(int totalSteps, IList<string> availableHeaders)
+            : this(totalSteps, availableHeaders, HoRang2Sea.Models.GenericPortDllModel.RecordStepInterval, null, null) { }
+
+        /// <param name="recordInterval">이번 Run 의 기록 간격(step). 기본 간격으로 쓴다.</param>
+        /// <param name="graphVariables">그래프에 띄운 변수. 없으면 [Graph variables] 단추를 끈다.</param>
+        /// <param name="note">맨 위에 주황색으로 보여 줄 알림(예: 실행 뒤 입력을 바꿈). 없으면 null.</param>
+        public CsvExportOptionsDialog(int totalSteps, IList<string> availableHeaders, int recordInterval, IList<string> graphVariables, string note)
         {
+            if (recordInterval < 1) recordInterval = 1;
             Title = "CSV Export Options";
-            Width = 500;
-            Height = 660;
+            Width = 520;
+            Height = string.IsNullOrEmpty(note) ? 680 : 730;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.CanResize;
-            MinWidth = 420;
-            MinHeight = 520;
+            MinWidth = 440;
+            MinHeight = 540;
 
             // Sky-blue square checkbox style 등록 (다이얼로그 내 모든 CheckBox에 적용)
             Resources.Add(typeof(CheckBox), MakeSkyBlueCheckBoxStyle());
@@ -53,41 +62,53 @@ namespace HoRang2Sea.Views
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            // ---- 0: 총 step ----
-            var totalLabel = new TextBlock
+            // ---- 0: 기록 행 수 · 이번 Run 의 기록 간격 (+ 알림) ----
+            var top = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+            top.Children.Add(new TextBlock
             {
-                Text = $"Recorded rows: {totalSteps:N0}  (one row every {HoRang2Sea.Models.GenericPortDllModel.RecordStepInterval * 0.001:0.###} s; 1 step = 1 ms)",
+                Text = $"Recorded rows: {totalSteps:N0}  (this run recorded one row every {recordInterval:N0} steps = {recordInterval * 0.001:0.###} s; 1 step = 1 ms)",
                 FontWeight = FontWeights.Bold,
-                Margin = new Thickness(0, 0, 0, 10)
-            };
-            Grid.SetRow(totalLabel, 0);
-            root.Children.Add(totalLabel);
+                TextWrapping = TextWrapping.Wrap
+            });
+            if (!string.IsNullOrEmpty(note))
+            {
+                top.Children.Add(new TextBlock
+                {
+                    Text = note,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0xB2, 0x5E, 0x09)),
+                    FontWeight = FontWeights.SemiBold,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 6, 0, 0)
+                });
+            }
+            Grid.SetRow(top, 0);
+            root.Children.Add(top);
 
             // ---- 1: 시간 범위 ----
             var rangeBox = new GroupBox { Header = "Step Range (optional, 1 step = 1 ms)", Margin = new Thickness(0, 0, 0, 8) };
             var rangeGrid = MakeFormGrid();
-            AddFormRow(rangeGrid, 0, "Start step (blank = from beginning)", out _startStepBox, "");
-            AddFormRow(rangeGrid, 1, "End step (blank = to end)", out _endStepBox, "");
+            AddFormRow(rangeGrid, 0, "Start step (empty = from beginning)", out _startStepBox, "");
+            AddFormRow(rangeGrid, 1, "End step (empty = to end)", out _endStepBox, "");
             rangeBox.Content = rangeGrid;
             Grid.SetRow(rangeBox, 1);
             root.Children.Add(rangeBox);
 
             // ---- 2: 샘플링 방식 (CheckBox 2개, 양자택일 보장 + 둘 다 해제 시 전체 저장) ----
-            var sampleBox = new GroupBox { Header = "Sampling Mode (both off = save all)", Margin = new Thickness(0, 0, 0, 8) };
+            var sampleBox = new GroupBox { Header = "Sampling Method (none selected = export every recorded row)", Margin = new Thickness(0, 0, 0, 8) };
             var sampleGrid = new Grid();
             sampleGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             sampleGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            // Step 기준
+            // Step 기준 — 기본 = 이번 Run 의 기록 간격(= 기록한 행 전부)
             _modeStepCheck = new CheckBox
             {
-                Content = "By step — save every N steps",
+                Content = "By step — export every N steps",
                 FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(4, 6, 4, 2),
-                IsChecked = true   // 기본: 매 100스텝(차트와 동일 cadence). 전체 원하면 체크 해제 또는 interval=1
+                IsChecked = true
             };
             var stepInner = MakeFormGrid();
-            AddFormRow(stepInner, 0, "Step interval (1=all, 100=every 100 steps = chart cadence)", out _stepIntervalBox, "100");
+            AddFormRow(stepInner, 0, $"Step interval (default {recordInterval} = every recorded row of this run)", out _stepIntervalBox, recordInterval.ToString());
             stepInner.Margin = new Thickness(24, 0, 4, 6);
             stepInner.SetBinding(IsEnabledProperty, new Binding("IsChecked") { Source = _modeStepCheck });
             var stepStack = new StackPanel();
@@ -99,7 +120,7 @@ namespace HoRang2Sea.Views
             // 시간 기준
             _modeTimeCheck = new CheckBox
             {
-                Content = "By time — save at 1-second intervals",
+                Content = "By time — export at 1-second intervals",
                 FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(4, 6, 4, 2)
             };
@@ -122,18 +143,29 @@ namespace HoRang2Sea.Views
             root.Children.Add(sampleBox);
 
             // ---- 3: 변수 선택 ----
-            var varSection = new GroupBox { Header = "Select Variables (all off = save all)" };
+            var varSection = new GroupBox { Header = "Select Variables to Export (none selected = export all)" };
             var varGrid = new Grid();
             varGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             varGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
             var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4) };
             var allBtn = new Button { Content = "Select All", Width = 90, Margin = new Thickness(0, 0, 6, 0) };
-            var noneBtn = new Button { Content = "Clear", Width = 60 };
+            var noneBtn = new Button { Content = "Clear", Width = 60, Margin = new Thickness(0, 0, 6, 0) };
             allBtn.Click += (s, e) => { foreach (var cb in _varCheckBoxes) cb.IsChecked = true; };
             noneBtn.Click += (s, e) => { foreach (var cb in _varCheckBoxes) cb.IsChecked = false; };
+            // 그래프에 띄운 변수만 — 그래프에서 고른 변수를 다시 고르지 않게(12/21 해양대 의견서)
+            var graphSet = new HashSet<string>(graphVariables ?? new List<string>());
+            var graphBtn = new Button
+            {
+                Content = "Graph variables",
+                Padding = new Thickness(10, 0, 10, 0),
+                ToolTip = "Check only the variables shown in the graphs (Y-T, Y-X and the value table)",
+                IsEnabled = availableHeaders != null && availableHeaders.Skip(1).Any(h => graphSet.Contains(h))
+            };
+            graphBtn.Click += (s, e) => { foreach (var cb in _varCheckBoxes) cb.IsChecked = graphSet.Contains(cb.Content?.ToString() ?? ""); };
             btnRow.Children.Add(allBtn);
             btnRow.Children.Add(noneBtn);
+            btnRow.Children.Add(graphBtn);
             Grid.SetRow(btnRow, 0);
             varGrid.Children.Add(btnRow);
 
@@ -158,7 +190,8 @@ namespace HoRang2Sea.Views
             // ---- 4: hint ----
             var hint = new TextBlock
             {
-                Text = "* Blank time range saves all steps.  * All variables unchecked saves all variables.",
+                Text = "* Leave the step range empty to export all rows. * Uncheck all variables to export every variable. " +
+                       "* A file name_info.txt with the run conditions and units is saved next to the CSV.",
                 Foreground = System.Windows.Media.Brushes.Gray,
                 FontSize = 11,
                 Margin = new Thickness(0, 8, 0, 8),
@@ -267,7 +300,7 @@ namespace HoRang2Sea.Views
         private static Grid MakeFormGrid()
         {
             var g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             return g;
         }
@@ -317,7 +350,7 @@ namespace HoRang2Sea.Views
             {
                 if (!int.TryParse(_stepsPerSecondBox.Text, out int sps) || sps < 1)
                 {
-                    MessageBox.Show("Steps per second must be an integer of at least 1.", "Input Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show("Steps per second must be an integer of 1 or greater.", "Input Error", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return false;
                 }
                 interval = sps;

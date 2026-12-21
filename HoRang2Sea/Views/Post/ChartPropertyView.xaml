@@ -52,7 +52,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="✓" Foreground="#1E8449" FontWeight="Bold"
                                        Visibility="{Binding IsAdded, Converter={StaticResource BoolToVis}}"/>
-                            <TextBlock Grid.Column="1" Text="{Binding Name}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Name}" ToolTip="{Binding Name}"/>
                         </Grid>
                     </DataTemplate>
                 </TreeView.Resources>

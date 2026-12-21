@@ -295,10 +295,11 @@
                            Content="Load Profile"
                            Glyph="{iconPacks:IoniconsImage Kind=DocumentiOS,Brush=DarkBlue}"
                            Command="{Binding UploadVelocityCommand}"
-                           Hint=""
+                           Hint="Load a speed profile (ratio 0 to 1) from a text file: one value per line at 0.001 s, or two columns (time s, value)"
                            RibbonStyle="SmallWithText" />
                     <dxb:BarButtonItem Name="bRemoveText"
                            Content="Remove Text"
+                           Hint="Remove the loaded profile and go back to the default profile of this model"
                            Glyph="{iconPacks:IoniconsImage Kind=DocumentiOS,Brush=SkyBlue}"
                            Command="{Binding RemoveTextCommand}"
                            RibbonStyle="SmallWithText" />
@@ -313,18 +314,28 @@
                 <dxr:RibbonPageGroup Caption="Config" ShowCaptionButton="False">
                     <dxb:BarButtonItem Name="bSaveVehicle"
                            Content="Save Config"
+                           Hint="Save the configuration (inputs, layout and profile) to a file"
                            Glyph="{iconPacks:IoniconsImage Kind=SaveiOS,Brush=DarkGreen}"
                            Command="{Binding OnClickSaveButtonCommand}"
                            RibbonStyle="SmallWithText" />
                     <dxb:BarButtonItem Name="bLoadVehicle"
                            Content="Load Config"
+                           Hint="Load a saved configuration"
                            Glyph="{iconPacks:IoniconsImage Kind=FolderiOS,Brush=DarkOrange}"
                            Command="{Binding OnClickLoadButtonCommand}"
                            RibbonStyle="SmallWithText" />
+                    <!-- 12/21 공주대 의견서 "기본값 복원": 바꿀 수 있는 입력을 이 모델의 기본값으로(묻고 나서) -->
+                    <dxb:BarButtonItem Name="bResetInputs"
+                                       Content="Reset Inputs"
+                                       Glyph="{iconPacks:IoniconsImage Kind=RefreshMD,Brush=DarkSlateBlue}"
+                                       Command="{Binding OnClickResetInputsButtonCommand}"
+                                       Hint="Set the inputs back to the default values of this model (asks first; the layout and the loaded profile stay)"
+                                       RibbonStyle="SmallWithText" />
                 </dxr:RibbonPageGroup>
 
                 <dxr:RibbonPageGroup Caption="Layout" ShowCaptionButton="False">
-                    <dxb:BarButtonItem Name="btnSelectLayout" Content="Select Layout" Glyph="{dx:DXImage 'SvgImages/Dashboards/SwitchViewType.svg'}" Command="{Binding SelectLayoutCommand}" RibbonStyle="SmallWithText" />
+                    <dxb:BarButtonItem Name="btnSelectLayout" Content="Select Layout"
+                       Hint="Choose the layout (design and control) of this model" Glyph="{dx:DXImage 'SvgImages/Dashboards/SwitchViewType.svg'}" Command="{Binding SelectLayoutCommand}" RibbonStyle="SmallWithText" />
                 </dxr:RibbonPageGroup>
             </dxr:RibbonPage>
             <dxr:RibbonPageCategory x:Name="selectionPageCategory" Caption="Image tools" IsVisible="False">
@@ -342,6 +353,34 @@
                 <RadioButton Content="Graph"
                              IsChecked="{Binding IsGraphMode, Mode=TwoWay}"
                              Style="{StaticResource ModeToggleStyle}"/>
+                <!-- 12/21: 입력 화면에서도 이 탭의 실행 상태가 보이게(해양대 의견서). 실행 중이면 점이 깜박인다 -->
+                <Border Margin="14,0,0,0" Padding="9,2" CornerRadius="9" VerticalAlignment="Center" Background="#F5F7F8"
+                        BorderBrush="{Binding SimStatusBrush}" BorderThickness="1" ToolTip="Simulation state of this tab">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="8" Height="8" Fill="{Binding SimStatusBrush}" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SimStateText}" Value="Running">
+                                            <DataTrigger.EnterActions>
+                                                <BeginStoryboard x:Name="simPulse">
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.2" Duration="0:0:0.6" AutoReverse="True" RepeatBehavior="Forever"/>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </DataTrigger.EnterActions>
+                                            <DataTrigger.ExitActions>
+                                                <StopStoryboard BeginStoryboardName="simPulse"/>
+                                            </DataTrigger.ExitActions>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock Text="{Binding SimStateText}" Foreground="{Binding SimStatusBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding SimPercentText}" Foreground="#546E7A" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </Border>
 
@@ -374,12 +413,12 @@
                 <!-- 우: 진행 표시 (고정폭 미니바, 충남대 #5) — 폭 고정이라 상태 바뀌어도 안 움직임 -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
                     <Ellipse Width="9" Height="9" Fill="{Binding SimStatusBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                    <TextBlock Text="{Binding SimStateText}" Foreground="{Binding SimStatusBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Width="56"/>
+                    <TextBlock Text="{Binding SimStateText}" Foreground="{Binding SimStatusBrush}" FontWeight="SemiBold" VerticalAlignment="Center" MinWidth="56"/>
                     <Border Width="78" Height="6" Background="#DDE3E8" CornerRadius="3" VerticalAlignment="Center" Margin="2,0,8,0">
                         <Border HorizontalAlignment="Left" Width="{Binding SimProgressWidth}" Background="{Binding SimStatusBrush}" CornerRadius="3"/>
                     </Border>
                     <TextBlock Text="{Binding SimPercentText}" Foreground="#546E7A" VerticalAlignment="Center" Width="38" TextAlignment="Right"/>
-                    <TextBlock Text="{Binding SimTimeText}" Foreground="#90A4AE" VerticalAlignment="Center" Width="104" TextAlignment="Right" Margin="10,0,0,0"/>
+                    <TextBlock Text="{Binding SimTimeText}" Foreground="#90A4AE" VerticalAlignment="Center" MinWidth="104" ToolTip="Simulated time / length of the profile, and how often this run records results for the graphs and CSV (Settings: Record interval; a new interval applies from the next Run)" TextAlignment="Right" Margin="10,0,0,0"/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -502,7 +541,7 @@
                     <dxdo:LayoutPanel Caption="Property" ItemHeight="3*" AllowClose="False" AllowDrag="True" AllowFloat="False">
                         <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PropertyTemplate}" />
                     </dxdo:LayoutPanel>
-                    <dxdo:DocumentPanel x:Name="velocityProfilePanel" ItemHeight="*" Caption="Profile" Loaded="VelocityProfilePanel_Loaded"
+                    <dxdo:DocumentPanel x:Name="velocityProfilePanel" ItemHeight="*" Caption="{Binding ProfileCaption, FallbackValue='Profile', TargetNullValue='Profile'}" Loaded="VelocityProfilePanel_Loaded"
                         Visibility="{Binding IsVelocityProfileVisible, Converter={StaticResource BoolToVisConverter}}">
                     </dxdo:DocumentPanel>
                 </dxdo:LayoutGroup>

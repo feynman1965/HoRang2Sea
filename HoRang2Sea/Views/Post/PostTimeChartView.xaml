@@ -24,8 +24,8 @@
         <dx:DialogService x:Name="ChartPropertyDialogService" ViewTemplate="{StaticResource TimeChartPropertyDialogTemplate}">
             <dx:DialogService.DialogStyle>
                 <Style TargetType="Window">
-                    <Setter Property="Width" Value="600" />
-                    <Setter Property="MaxWidth" Value="1000" />
+                    <Setter Property="Width" Value="900" />   <!-- 12/21: 긴 변수 이름이 잘려 넓힘(공주대 의견서) -->
+                    <Setter Property="MaxWidth" Value="1600" />
                     <Setter Property="WindowStyle" Value="ToolWindow" />
                 </Style>
             </dx:DialogService.DialogStyle>
@@ -189,6 +189,21 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
+                <TextBlock Text="Drag: zoom box  ·  Right-drag: pan  ·  Wheel: zoom  ·  Double-click: fit" FontSize="10" Foreground="#90A4AE"
+                           HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,8,0" IsHitTestVisible="False">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding RenderableSeries.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}" Value="False">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>   <!-- 12/21 해양대 · 디에스필터 의견서: 마우스 조작 안내 -->
 
                 </Grid>
             </DockPanel>

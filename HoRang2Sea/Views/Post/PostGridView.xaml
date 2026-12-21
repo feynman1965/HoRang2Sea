@@ -23,8 +23,8 @@
         <dx:DialogService x:Name="GridPropertyDialogService" ViewTemplate="{StaticResource GridPropertyDialogTemplate}">
             <dx:DialogService.DialogStyle>
                 <Style TargetType="Window">
-                    <Setter Property="Width" Value="600" />
-                    <Setter Property="MaxWidth" Value="1000" />
+                    <Setter Property="Width" Value="900" />   <!-- 12/21: 긴 변수 이름이 잘려 넓힘(공주대 의견서) -->
+                    <Setter Property="MaxWidth" Value="1600" />
                     <Setter Property="WindowStyle" Value="ToolWindow" />
                 </Style>
             </dx:DialogService.DialogStyle>

@@ -178,7 +178,12 @@ namespace HoRang2Sea.Models
             }
         }
         public string Unit { get; set; }
-        public bool IsVisible { get; set; }
+        /// <summary>P&ID 에 값을 띄울지(Show). 바뀌면 알린다 — 입력 표의 Show 체크 상자가 따라간다(12/21 하이어스 의견서).</summary>
+        public bool IsVisible
+        {
+            get => GetValue<bool>();
+            set { if (SetValue(value)) RaisePropertiesChanged(nameof(IsVisible)); }
+        }
         [XmlIgnore]
         public IDisposable Ob;
         public void Dispose()

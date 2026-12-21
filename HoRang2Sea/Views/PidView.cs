@@ -72,7 +72,7 @@ namespace HoRang2Sea.Views
         };
         private readonly TextBlock _hint = new TextBlock
         {
-            Text = "Click a component to see its properties  ·  Wheel: zoom  ·  Drag: pan  ·  Double-click: fit",
+            Text = "Click a component to see its properties  ·  Wheel: zoom  ·  Drag or right-drag: pan  ·  Double-click: fit",
             FontSize = 11,
             Foreground = Frozen(Color.FromRgb(0x90, 0xA4, 0xAE)),
             HorizontalAlignment = HorizontalAlignment.Right,
@@ -139,6 +139,9 @@ namespace HoRang2Sea.Views
             _viewport.PreviewMouseLeftButtonDown += OnDown;
             _viewport.PreviewMouseMove += OnMove;
             _viewport.PreviewMouseLeftButtonUp += OnUp;
+            // 오른쪽 끌기로도 이동 — 프로파일 · 결과 그래프와 같은 규칙(12/21 디에스필터 의견서: 화면마다 마우스 단추 기능이 달라 헷갈림)
+            _viewport.PreviewMouseRightButtonDown += OnDown;
+            _viewport.PreviewMouseRightButtonUp += OnUp;
             DataContextChanged += (s, e) => { Attach(e.NewValue); Refresh(); };
             Loaded += (s, e) => AttachHost();
             Unloaded += (s, e) => DetachHost();
@@ -330,8 +333,8 @@ namespace HoRang2Sea.Views
                     };
                     Canvas.SetLeft(b, s.Box.X - crop.X);
                     Canvas.SetTop(b, s.Box.Y - crop.Y);
-                    b.MouseEnter += (o, e) => StyleSpot((Border)o, true);
-                    b.MouseLeave += (o, e) => StyleSpot((Border)o, false);
+                    b.MouseEnter += (o, e) => StyleSameTable((Border)o, true);
+                    b.MouseLeave += (o, e) => StyleSameTable((Border)o, false);
                     b.MouseLeftButtonUp += (o, e) => { if (!_dragged) Select((string)((Border)o).Tag); };
                     _canvas.Children.Add(b);
                     _spots.Add(b);
@@ -412,9 +415,16 @@ namespace HoRang2Sea.Views
             h.BorderThickness = new Thickness(sel ? 8 : hover ? 5 : 0);
         }
 
+        // 같은 표를 가리키는 칸(예: Sea 의 프로펠러와 선체 = 프로파일 표)은 마우스를 올려도 함께 강조(12/21 해양대 의견서 — 누르면 이미 함께 선택됨)
+        private static bool SameTable(Border a, Border b) => string.Equals((string)a.Tag, (string)b.Tag, StringComparison.OrdinalIgnoreCase);
+        private void StyleSameTable(Border b, bool hover)
+        {
+            foreach (var x in _spots) if (SameTable(x, b)) StyleSpot(x, hover);
+        }
+
         private void UpdateSelection()
         {
-            foreach (var b in _spots) StyleSpot(b, b.IsMouseOver);
+            foreach (var b in _spots) StyleSpot(b, _spots.Any(x => x.IsMouseOver && SameTable(x, b)));
             var inDrawing = new HashSet<string>(_layout?.Spots.Select(s => s.Table) ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
             foreach (var chip in _chips.Children.OfType<Border>())
             {
@@ -477,6 +487,16 @@ namespace HoRang2Sea.Views
             _offList.Background = _offList.Children.Count > 0 ? Frozen(Color.FromArgb(0xEE, 0xFF, 0xFF, 0xFF)) : null;
         }
 
+        // P&ID 값 글도 Property 표처럼 12자리로(298.14999999999998 → 298.15, 12/21). 칸의 값은 그대로.
+        private sealed class ShowNumber : IValueConverter
+        {
+            public static readonly ShowNumber Instance = new ShowNumber();
+            public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+                => value is string s ? HoRang2Sea.Services.GridInput.Show(s) : value;
+            public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+                => Binding.DoNothing;
+        }
+
         private static TextBlock ValueLine(object item, string table, double size)
         {
             var tb = new TextBlock { FontSize = size };
@@ -485,7 +505,7 @@ namespace HoRang2Sea.Views
             {
                 tb.Inlines.Add(new Run(c.Name + " = "));
                 var v = new Run { FontWeight = FontWeights.SemiBold, Foreground = Accent };
-                v.SetBinding(Run.TextProperty, new Binding(nameof(ColumnDefinition.Init)) { Source = c, Mode = BindingMode.OneWay });
+                v.SetBinding(Run.TextProperty, new Binding(nameof(ColumnDefinition.Init)) { Source = c, Mode = BindingMode.OneWay, Converter = ShowNumber.Instance });
                 tb.Inlines.Add(v);
                 if (!string.IsNullOrEmpty(c.Unit)) tb.Inlines.Add(new Run(" " + c.Unit) { Foreground = MutedText });
             }
@@ -610,7 +630,7 @@ namespace HoRang2Sea.Views
 
         private void OnMove(object sender, MouseEventArgs e)
         {
-            if (!_pressed || e.LeftButton != MouseButtonState.Pressed) return;
+            if (!_pressed || (e.LeftButton != MouseButtonState.Pressed && e.RightButton != MouseButtonState.Pressed)) return;
             var p = e.GetPosition(_viewport);
             if (!_dragged && (p - _down).Length < 5) return;
             if (!_dragged)

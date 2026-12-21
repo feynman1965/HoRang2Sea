@@ -272,29 +272,33 @@ namespace HoRang2Sea.ViewModels
 
                         string csvFilePath = FolderPath + "\\" + XaxisName + YaxisName + "result.csv";
 
-                        using (StreamWriter writer = new StreamWriter(csvFilePath, false))
+                        // 막히면 짧게 기다렸다 다시 쓴다(합 약 20초)
+                        HoRang2Sea.Services.FileRetry.Run(() =>
                         {
-                            string row = XaxisName + "," + YaxisName;
-                            writer.WriteLine(row);
-                            row = "";
-                            for (int j = 0; j < length; j++)
+                            using (StreamWriter writer = new StreamWriter(csvFilePath, false))
                             {
-                                double x = ChartData.XValues[j];
-                                double y = ChartData.YValues[j];
-                                row = x.ToString() + "," + y.ToString();
+                                string row = XaxisName + "," + YaxisName;
                                 writer.WriteLine(row);
+                                row = "";
+                                for (int j = 0; j < length; j++)
+                                {
+                                    double x = ChartData.XValues[j];
+                                    double y = ChartData.YValues[j];
+                                    row = x.ToString() + "," + y.ToString();
+                                    writer.WriteLine(row);
+                                }
+                                //watch.Stop();
+                                //var elapsedMs = watch.ElapsedMilliseconds;
+                                //MessageBox.Show(elapsedMs.ToString());
+
+                                //var watch2 = System.Diagnostics.Stopwatch.StartNew();
+
+
+                                //watch2.Stop();
+                                //var elapsedMs2 = watch2.ElapsedMilliseconds;
+                                //MessageBox.Show(elapsedMs2.ToString());
                             }
-                            //watch.Stop();
-                            //var elapsedMs = watch.ElapsedMilliseconds;
-                            //MessageBox.Show(elapsedMs.ToString());
-
-                            //var watch2 = System.Diagnostics.Stopwatch.StartNew();
-
-
-                            //watch2.Stop();
-                            //var elapsedMs2 = watch2.ElapsedMilliseconds;
-                            //MessageBox.Show(elapsedMs2.ToString());
-                        }
+                        });
 
                     }
                 }
@@ -316,20 +320,24 @@ namespace HoRang2Sea.ViewModels
 
                         string csvFilePath = FolderPath + "\\" + XaxisName + YaxisName + "result.csv";
 
-                        using (StreamWriter writer = new StreamWriter(csvFilePath, false))
+                        // 막히면 짧게 기다렸다 다시 쓴다(합 약 20초)
+                        HoRang2Sea.Services.FileRetry.Run(() =>
                         {
-                            string row = XaxisName + "," + YaxisName;
-                            writer.WriteLine(row);
-                            row = "";
-
-                            for (int j = 0; j < length; j++)
+                            using (StreamWriter writer = new StreamWriter(csvFilePath, false))
                             {
-                                double x = ChartData.XValues[j];
-                                double y = ChartData.YValues[j];
-                                row = x.ToString() + "," + y.ToString();
+                                string row = XaxisName + "," + YaxisName;
                                 writer.WriteLine(row);
+                                row = "";
+
+                                for (int j = 0; j < length; j++)
+                                {
+                                    double x = ChartData.XValues[j];
+                                    double y = ChartData.YValues[j];
+                                    row = x.ToString() + "," + y.ToString();
+                                    writer.WriteLine(row);
+                                }
                             }
-                        }
+                        });
 
                     }
                 }

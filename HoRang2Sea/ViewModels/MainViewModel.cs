@@ -54,6 +54,7 @@ namespace HoRang2Sea.ViewModels
         public string VehicleType { get; set; }  // SolutionType 이름 (예: "FishingBoat")
         public string FilePath { get; set; }
         public string SavedDate { get; set; }
+        public string Details { get; set; }      // History 항목 마우스 설명(끝난 상태 + 기본값에서 바꾼 입력, 12/21)
     }
 
     // Home "Saved Configs" 모델 종류별 그룹
@@ -237,7 +238,7 @@ namespace HoRang2Sea.ViewModels
                 if (iv < 1) iv = 1;
                 // 이 앱에서 가장 긴 기본 프로파일 · 출력 수를 기준으로 한 어림치
                 double mb = 2_100_000.0 / iv * (55 + 1) * 8 / 1024 / 1024;
-                return $"Rough memory use for the heaviest model (2,100,000 steps, 55 outputs): about {mb:N1} MB per run.";
+                return $"Rough memory use for the heaviest model (2,100,000 steps, 55 outputs): about {mb:N1} MB per run. A new interval applies from the next Run.";
             }
         }
 
@@ -521,10 +522,11 @@ namespace HoRang2Sea.ViewModels
                     var entries = new ObservableCollection<SavedConfigEntry>();
                     foreach (var f in files.OrderByDescending(f => File.GetLastWriteTime(f)))
                     {
+                        var info = history ? HoRang2Sea.Models.VehicleSaveData.ReadHistoryInfo(f) : (null, null);   // 파일 한 번 읽음(12/21)
                         entries.Add(new SavedConfigEntry
                         {
-                            Title = (history && !string.IsNullOrWhiteSpace(HoRang2Sea.Models.VehicleSaveData.ReadSummary(f)))   // History 는 레이아웃 · 프로파일(2026-10-06)
-                                    ? HoRang2Sea.Models.VehicleSaveData.ReadSummary(f) : Path.GetFileNameWithoutExtension(f),
+                            Title = !string.IsNullOrWhiteSpace(info.Title) ? info.Title : Path.GetFileNameWithoutExtension(f),   // History 는 레이아웃 · 프로파일(2026-10-06)
+                            Details = info.Details,
                             VehicleType = type.ToString(),
                             FilePath = f,
                             SavedDate = File.GetLastWriteTime(f).ToString("yyyy-MM-dd HH:mm")
@@ -547,7 +549,7 @@ namespace HoRang2Sea.ViewModels
             if (entry == null || string.IsNullOrEmpty(entry.FilePath)) return;
             var r = MessageBox.Show($"Delete this configuration?\n\n{entry.Title}", "Delete", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (r != MessageBoxResult.Yes) return;
-            try { if (File.Exists(entry.FilePath)) File.Delete(entry.FilePath); }
+            try { HoRang2Sea.Services.FileRetry.Delete(entry.FilePath); }   // 막히면 짧게 기다렸다 다시(합 약 20초)
             catch (Exception ex) { MessageBox.Show($"Delete failed: {ex.Message}", "Delete", MessageBoxButton.OK, MessageBoxImage.Error); }
             RefreshAllConfigs();
         }

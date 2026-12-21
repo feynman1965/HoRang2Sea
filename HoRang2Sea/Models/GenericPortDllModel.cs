@@ -34,22 +34,42 @@ namespace HoRang2Sea.Models
                 _csvHeaders = new List<string> { "Step" };
                 _csvHeaders.AddRange(outputNames);
                 _csvResults = new List<double[]>();
+                RunRecordInterval = RecordStepInterval < 1 ? 1 : RecordStepInterval;   // 이번 Run 의 기록 간격을 잡아 둔다(12/21)
+                RunStartedAt = DateTime.Now;
+                ResultsOutdated = false;
+                ResultsExported = false;
                 _isRecording = true;
             }
         }
 
+        /// <summary>이번 Run 의 기록 간격(step). Run 을 시작할 때 Settings 값(RecordStepInterval)을 잡아 둔다 — 실행 중에 Settings 를
+        /// 바꿔도 이번 Run 의 기록 · 그래프 · CSV 는 이 간격 그대로(2026-12-21, 공주대 의견서. 이전에는 실행 중에 바꾸면 그 자리부터 간격이 바뀌었다).</summary>
+        public int RunRecordInterval { get; private set; } = 100;
+        /// <summary>이번 Run 을 시작한 시각(CSV 실행 조건 파일).</summary>
+        public DateTime RunStartedAt { get; private set; }
+        /// <summary>마지막 Run 뒤에 레이아웃 · 설정 · 프로파일 · 입력값을 바꿨는지(화면의 결과가 지금 입력의 결과가 아님). 모델 VM 이 넣고 새 Run 이 지운다(12/21).</summary>
+        public bool ResultsOutdated { get; set; }
+        /// <summary>마지막 Run 의 결과를 CSV 로 내보냈는지. 탭 · 앱을 닫을 때 묻는 데 쓴다(12/21).</summary>
+        public bool ResultsExported { get; private set; }
+        /// <summary>CSV 로 내보내지 않은 결과가 있는지.</summary>
+        public bool HasUnexportedResults => HasRecordedData && !ResultsExported;
+        /// <summary>이번 Run 의 제목(레이아웃 · 프로파일, 그래프 제목과 같음). CSV 실행 조건 파일에 쓴다. 모델 VM 이 Run 할 때 넣는다.</summary>
+        public string RunTitle { get; set; } = "";
+        /// <summary>마지막으로 쓴 CSV 실행 조건 파일(이름_info.txt). 못 썼으면 null.</summary>
+        public string LastExportInfoPath { get; private set; }
+
         /// <summary>
         /// 결과 기록 간격(시뮬 step). DLL step = 1 ms 이므로 100 = 0.1초.
         /// 차트는 이 간격으로만 그리고 CSV도 이 간격이 최소 해상도이므로 전 step을 보관할 필요가 없다.
-        /// AppSettings 에서 변경 가능.
+        /// AppSettings 에서 변경 가능. 다음 Run 부터 적용된다(이번 Run 은 RunRecordInterval, 12/21).
         /// </summary>
         public static int RecordStepInterval = 100;
 
         public void RecordStep(int step, double[] outputValues)
         {
             if (!_isRecording) return;
-            int iv = RecordStepInterval < 1 ? 1 : RecordStepInterval;
-            if (step % iv != 0) return;   // 기본 0.1초(100 step) 간격만 보관
+            int iv = RunRecordInterval;
+            if (step % iv != 0) return;   // 이번 Run 의 간격(기본 0.1초 = 100 step)만 보관
             var row = new double[outputValues.Length + 1];
             row[0] = step;
             Array.Copy(outputValues, 0, row, 1, outputValues.Length);
@@ -86,9 +106,8 @@ namespace HoRang2Sea.Models
                 {
                     if (row.Length <= idx) continue;
                     int step = (int)row[0];
-                    // 기록 자체가 RecordStepInterval 간격이라 추가 필터는 불필요하지만,
-                    // 과거 저장분/설정 변경 직후를 대비해 한 번 더 거른다.
-                    int ivc = RecordStepInterval < 1 ? 1 : RecordStepInterval;
+                    // 기록 자체가 이번 Run 의 간격(RunRecordInterval)이라 추가 필터는 불필요하지만 한 번 더 거른다.
+                    int ivc = RunRecordInterval;
                     if (step % ivc != 0) continue;
                     result.Add((step * 0.001, row[idx]));
                 }
@@ -196,28 +215,74 @@ namespace HoRang2Sea.Models
             // 전체 CSV를 메모리에 쌓지 않고 파일로 한 줄씩 스트리밍 기록 (대용량 기록 시 OutOfMemory 방지)
             // 열: Step, Time_s(= Step × 0.001, DLL step 1 ms), 선택한 출력들
             // 간격은 시작 이후 첫 기록 행부터 센다(시작 step 이 기록 간격의 배수가 아니면 이전에는 빈 CSV 가 나왔다)
-            int baseStep = -1;
             var outHeaders = new List<string>(selHeaders);
             outHeaders.Insert(1, "Time_s");
             var fields = new string[selIndices.Count + 1];
-            using (var writer = new StreamWriter(filePath, false, Encoding.UTF8, 1 << 20))
+            // 막히면(보안 프로그램, 다른 프로그램이 연 파일) 짧게 기다렸다 처음부터 다시 쓴다(합 약 20초). 값은 위 snapshot 그대로.
+            HoRang2Sea.Services.FileRetry.Run(() =>
             {
-                writer.WriteLine(string.Join(",", outHeaders));
-                for (int i = 0; i < snapshot.Count; i++)
+                int baseStep = -1;
+                using (var writer = new StreamWriter(filePath, false, Encoding.UTF8, 1 << 20))
                 {
-                    int step = (int)snapshot[i][0];
-                    if (startStep >= 0 && step < startStep) continue;
-                    if (endStep >= 0 && step > endStep) break;
-                    if (baseStep < 0) baseStep = step;
-                    if ((step - baseStep) % stepInterval != 0) continue;
-                    var row = snapshot[i];
-                    fields[0] = row[0].ToString("G", CultureInfo.InvariantCulture);
-                    fields[1] = (row[0] * 0.001).ToString("0.###", CultureInfo.InvariantCulture);
-                    for (int j = 1; j < selIndices.Count; j++)
-                        fields[j + 1] = row[selIndices[j]].ToString("G", CultureInfo.InvariantCulture);
-                    writer.WriteLine(string.Join(",", fields));
+                    writer.WriteLine(string.Join(",", outHeaders));
+                    for (int i = 0; i < snapshot.Count; i++)
+                    {
+                        int step = (int)snapshot[i][0];
+                        if (startStep >= 0 && step < startStep) continue;
+                        if (endStep >= 0 && step > endStep) break;
+                        if (baseStep < 0) baseStep = step;
+                        if ((step - baseStep) % stepInterval != 0) continue;
+                        var row = snapshot[i];
+                        fields[0] = row[0].ToString("G", CultureInfo.InvariantCulture);
+                        fields[1] = (row[0] * 0.001).ToString("0.###", CultureInfo.InvariantCulture);
+                        for (int j = 1; j < selIndices.Count; j++)
+                            fields[j + 1] = row[selIndices[j]].ToString("G", CultureInfo.InvariantCulture);
+                        writer.WriteLine(string.Join(",", fields));
+                    }
                 }
+            });
+            ResultsExported = true;
+            LastExportInfoPath = WriteExportInfo(filePath, stepInterval, startStep, endStep, selHeaders);
+        }
+
+        /// <summary>CSV 옆에 실행 조건 파일(CSV 이름_info.txt)을 쓴다 — 어느 Run 의 결과인지(레이아웃 · 프로파일 · 기록 간격 · 앱이 DLL 에 넣은 입력값)와
+        /// 열마다 단위(2026-12-21, 공주대 의견서 — 이전에는 CSV 만으로는 어느 조건의 결과인지, 단위가 무엇인지 알 수 없었다). 못 쓰면 null(CSV 는 그대로).</summary>
+        private string WriteExportInfo(string csvPath, int stepInterval, int startStep, int endStep, List<string> columns)
+        {
+            try
+            {
+                var inv = CultureInfo.InvariantCulture;
+                string infoPath = Path.Combine(Path.GetDirectoryName(csvPath) ?? "", Path.GetFileNameWithoutExtension(csvPath) + "_info.txt");
+                var asm = System.Reflection.Assembly.GetEntryAssembly()?.GetName();
+                var units = OutputUnits();
+                var sb = new StringBuilder();
+                sb.AppendLine($"# {asm?.Name ?? "HoRang2"} {asm?.Version} - conditions of the run whose results are in {Path.GetFileName(csvPath)}");
+                sb.AppendLine($"exported\t{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+                sb.AppendLine($"run started\t{RunStartedAt:yyyy-MM-dd HH:mm:ss}");
+                sb.AppendLine($"run (layout and profile)\t{RunTitle}");
+                if (!string.IsNullOrEmpty(ProfileSourcePath)) sb.AppendLine($"profile path\t{ProfileSourcePath}");
+                sb.AppendLine($"recorded\tone row every {RunRecordInterval} steps ({(RunRecordInterval * 0.001).ToString("0.###", inv)} s); 1 step = 0.001 s");
+                sb.AppendLine($"rows in the csv\tevery {stepInterval} steps" + (startStep >= 0 ? $", from step {startStep}" : "") + (endStep >= 0 ? $" to step {endStep}" : ""));
+                if (NaNDetected) sb.AppendLine($"stopped\tthe model output became NaN/Inf at t = {(NaNStep * 0.001).ToString("F3", inv)} s");
+                if (ResultsOutdated) sb.AppendLine("note\tthe inputs were changed in the app after this run. This file describes the run, not the inputs now on the screen.");
+                sb.AppendLine();
+                sb.AppendLine("# column\tunit");
+                foreach (var c in columns ?? new List<string>())
+                {
+                    if (c == "Step") { sb.AppendLine("Step\tstep (1 step = 0.001 s)"); sb.AppendLine("Time_s\ts"); continue; }
+                    sb.AppendLine($"{c}\t{(units.TryGetValue(c, out var u) && !string.IsNullOrWhiteSpace(u) ? u.Trim() : "-")}");
+                }
+                if (!string.IsNullOrEmpty(_lastRunInputText))
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("# ---- run inputs: the values the app wrote to the model DLL for this run (the same as the RunInputs file) ----");
+                    sb.Append(_lastRunInputText);
+                }
+                string text = sb.ToString();
+                HoRang2Sea.Services.FileRetry.Run(() => File.WriteAllText(infoPath, text, new UTF8Encoding(false)), 3000);
+                return infoPath;
             }
+            catch { return null; }
         }
 
         public int RecordedStepCount
@@ -276,6 +341,7 @@ namespace HoRang2Sea.Models
         public string ProfileSource { get; set; } = "";
         /// <summary>마지막 Run 의 실행 입력 기록 파일(%LOCALAPPDATA%\HoRang2\RunInputs\{model}\{model}_latest.txt).</summary>
         public string LastRunInputFile { get; private set; }
+        private string _lastRunInputText;
         private Dictionary<int, double> _logInputs;
         private static readonly HashSet<string> _missingPortWarned = new();
 
@@ -310,6 +376,8 @@ namespace HoRang2Sea.Models
             var missOut = outputPortsUsed.Distinct().Where(p => !_outputPorts.ContainsKey(p)).OrderBy(p => p).ToList();
             LastRunInputFile = HoRang2Sea.Services.RunInputLog.Write(appName, model, _dllFileName, _functionPrefix, layout,
                                                                      written, missIn, missOut, profiles, LogOutputs);
+            // CSV 실행 조건 파일에 넣을 이번 Run 의 입력 기록(같은 모델을 다른 탭에서 돌려 _latest 가 바뀌어도 이 Run 의 것을 쓰게 지금 읽어 둔다, 12/21)
+            try { _lastRunInputText = LastRunInputFile != null && File.Exists(LastRunInputFile) ? File.ReadAllText(LastRunInputFile) : null; } catch { _lastRunInputText = null; }
             if ((missIn.Count > 0 || missOut.Count > 0) && _missingPortWarned.Add(_dllFileName ?? model))
             {
                 System.Windows.MessageBox.Show(
