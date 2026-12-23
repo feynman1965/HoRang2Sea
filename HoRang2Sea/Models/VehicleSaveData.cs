@@ -47,7 +47,8 @@ namespace HoRang2Sea.Models
                             : string.Equals((c.Init ?? "").Trim(), (d ?? "").Trim(), StringComparison.Ordinal);
                         if (same) continue;
                         n++;
-                        if (lines.Count < 40) lines.Add($"{t.Name} / {c.Name}: {HoRang2Sea.Services.GridInput.Show(d)} → {HoRang2Sea.Services.GridInput.Show(c.Init)}");
+                        string u = (c.Unit ?? "").Trim();   // 단위는 맨 끝에 [ ] 로(12/23, RunSnapshot.ChangedMap 이 다시 나눈다)
+                        if (lines.Count < 40) lines.Add($"{t.Name} / {c.Name}: {HoRang2Sea.Services.GridInput.Show(d)} → {HoRang2Sea.Services.GridInput.Show(c.Init)}{(u.Length == 0 || u == "-" ? "" : $" [{u}]")}");
                     }
                 }
                 if (n > lines.Count) lines.Add($"… and {n - lines.Count} more");

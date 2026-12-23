@@ -31,6 +31,7 @@ namespace HoRang2Sea.Models
         {
             lock (_csvLock)
             {
+                ArchiveCurrentRun();   // 지난 Run 을 남긴다(겹쳐 보기, v2.20)
                 _csvHeaders = new List<string> { "Step" };
                 _csvHeaders.AddRange(outputNames);
                 _csvResults = new List<double[]>();
@@ -38,6 +39,7 @@ namespace HoRang2Sea.Models
                 RunStartedAt = DateTime.Now;
                 ResultsOutdated = false;
                 ResultsExported = false;
+                BeginRunSnapshot();    // 이번 Run 스냅숏(겹쳐 보기, v2.20)
                 _isRecording = true;
             }
         }
@@ -291,6 +293,71 @@ namespace HoRang2Sea.Models
         }
         #endregion
 
+        #region Earlier runs (겹쳐 보기 Compare Runs, v2.20 2026-12-22)
+        // Run 을 시작할 때마다(StartRecording) 지난 Run 의 기록 목록을 버리지 않고 남긴다 — 다음 Run 은 새 목록에 쓰므로 복사 없이 참조만 잡는다.
+        // 탭마다 최근 KeepEarlierRuns 개, 값(행 × 열) KeepEarlierValues 개까지. 넘으면 오래된 것부터 버린다. 탭을 닫으면 같이 없어진다.
+        private readonly List<RunSnapshot> _earlierRuns = new();
+        private RunSnapshot _currentRun;
+        private int _runCounter;
+        private readonly List<int> _tooBig = new();   // 크기 한도로 버린 지난 Run 의 번호
+        public static int KeepEarlierRuns = 3;
+        public static long KeepEarlierValues = 20_000_000;   // double 2000만 개 = 약 160 MB (기본 프로파일 0.1초 기록 3회: 30톤 1310만 개, 나머지는 740만 개까지)
+
+        /// <summary>목록에 있어야 할 지난 Run(최근 KeepEarlierRuns 개) 가운데 크기 한도 때문에 버린 수. 겹쳐 보기 창이 알린다.</summary>
+        public int EarlierRunsTooBig { get { lock (_csvLock) return _tooBig.Count(n => n >= _runCounter - KeepEarlierRuns); } }
+
+        /// <summary>탭을 닫을 때 지난 Run 을 놓는다(모델 객체는 Solution 목록에 남아 있어 그냥 두면 앱을 끌 때까지 메모리를 쓴다).</summary>
+        public void DropEarlierRuns() { lock (_csvLock) { _earlierRuns.Clear(); _tooBig.Clear(); } }
+
+        /// <summary>이번 Run 에서 모델 기본값과 다른 입력 수(모르면 -1)와 목록. 모델 VM 이 Run 할 때(History 저장) 넣고, Run 스냅숏이 가져간 뒤 지운다.</summary>
+        public int RunChangedCount { get; set; } = -1;
+        public string RunChangedInputs { get; set; }
+
+        /// <summary>이 탭의 Run 들(오래된 것부터, 마지막이 지금 · 마지막 Run). 겹쳐 보기 창이 쓴다.</summary>
+        public List<RunSnapshot> CompareRuns()
+        {
+            lock (_csvLock)
+            {
+                var list = new List<RunSnapshot>(_earlierRuns);
+                if (_currentRun != null && _currentRun.Rows.Count > 0) list.Add(_currentRun);
+                return list;
+            }
+        }
+
+        // StartRecording 잠금 안: 지난 Run 을 남긴다(행이 두 줄 이상일 때만)
+        private void ArchiveCurrentRun()
+        {
+            var r = _currentRun;
+            _currentRun = null;
+            if (r == null || r.Rows.Count < 2) return;
+            r.Lock = null;   // 이제 바뀌지 않는다
+            _earlierRuns.Add(r);
+            while (_earlierRuns.Count > KeepEarlierRuns) _earlierRuns.RemoveAt(0);
+            long total = 0;
+            foreach (var e in _earlierRuns) total += (long)e.Rows.Count * e.Headers.Length;
+            while (_earlierRuns.Count > 0 && total > KeepEarlierValues)
+            {
+                total -= (long)_earlierRuns[0].Rows.Count * _earlierRuns[0].Headers.Length;
+                _tooBig.Add(_earlierRuns[0].RunNo);
+                _earlierRuns.RemoveAt(0);
+            }
+        }
+
+        // StartRecording 잠금 안: 이번 Run 의 스냅숏(행 목록은 _csvResults 그 자체)
+        private void BeginRunSnapshot()
+        {
+            Dictionary<string, string> units;
+            try { units = OutputUnits(); } catch { units = new Dictionary<string, string>(); }
+            _currentRun = new RunSnapshot
+            {
+                RunNo = ++_runCounter, Model = GetType().Name, Title = RunTitle ?? "", StartedAt = RunStartedAt, Interval = RunRecordInterval,
+                Headers = _csvHeaders.ToArray(), Units = units, ChangedCount = RunChangedCount, ChangedInputs = RunChangedInputs,
+                Rows = _csvResults, Lock = _csvLock,
+            };
+            RunChangedCount = -1; RunChangedInputs = null;
+        }
+        #endregion
+
         #region NaN Detection
         private bool _nanWarningShown = false;
         public bool NaNDetected { get; private set; } = false;
@@ -311,6 +378,7 @@ namespace HoRang2Sea.Models
             _nanWarningShown = true;
             NaNDetected = true;
             NaNStep = step;
+            if (_currentRun != null) _currentRun.NaNStep = step;   // 겹쳐 보기 목록에 '멈춤' 표시(v2.20)
             string names = string.Join(", ", bad.Take(8)) + (bad.Count > 8 ? $" … (+{bad.Count - 8} more)" : "");
             string file = LastRunInputFile;
             System.Windows.Application.Current?.Dispatcher.Invoke(new Action(() =>

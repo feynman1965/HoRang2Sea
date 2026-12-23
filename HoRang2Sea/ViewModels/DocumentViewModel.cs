@@ -25,6 +25,7 @@ namespace HoRang2Sea.ViewModels
         protected override void OnDispose()
         {
             StopSimulation();   // 탭을 닫으면 계산 스레드와 DLL 도 정리한다(이전에는 탭을 닫아도 계산이 계속 돌았다, 2026-10-05)
+            try { RunModel?.DropEarlierRuns(); } catch { }   // 겹쳐 보기용으로 남긴 지난 Run 도 놓는다(v2.20)
             UpdateToModel();
             if (solutionItem.mymodel != null)
             {
@@ -42,6 +43,19 @@ namespace HoRang2Sea.ViewModels
         public bool IsModelDocument => RunModel != null;
         /// <summary>CSV 로 내보내지 않은 결과가 있는지(탭 · 앱을 닫을 때 묻는다, 12/21).</summary>
         public bool HasUnexportedResults => RunModel?.HasUnexportedResults == true;
+        /// <summary>이 탭의 결과 모델(겹쳐 보기 창이 Run 목록을 읽는다, v2.20).</summary>
+        internal GenericPortDllModel ResultModel => RunModel;
+        private DevExpress.Mvvm.DelegateCommand _compareRunsCommand;
+        /// <summary>리본 [Compare Runs]: 이 탭의 지난 Run, 다른 탭의 Run, 내보낸 CSV 를 한 그래프에 겹쳐 본다(v2.20, 12/21 의견서 다섯 곳).</summary>
+        public System.Windows.Input.ICommand CompareRunsCommand => _compareRunsCommand ??= new DevExpress.Mvvm.DelegateCommand(() =>
+        {
+            try { HoRang2Sea.Views.CompareRunsWindow.ShowFor(this); }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show(System.Windows.Application.Current?.MainWindow, "Could not open Compare Runs.\n\n" + ex.Message,
+                    "Compare Runs", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+            }
+        });
         /// <summary>입력 표에서 값을 고쳤을 때 PropertyView 가 부른다. 모델 VM 이 '다시 실행' 표시를 한다(12/21 공주대 의견서).</summary>
         public virtual void OnInputEdited() { }
 

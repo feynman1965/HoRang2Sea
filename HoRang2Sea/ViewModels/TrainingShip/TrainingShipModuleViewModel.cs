@@ -1147,7 +1147,7 @@ namespace HoRang2Sea.ViewModels
 
         public override void SaveConfigToHistory()
         {
-            try { var __d = BuildSaveData(); var (__n, __chg) = VehicleSaveData.DiffInputs(Database, GetDatabaseDefinition()); __d.ChangedInputs = __chg; __d.Summary = ChartViewModel?.ChartTitleText + (__n > 0 ? $"  ·  {__n} input{(__n == 1 ? "" : "s")} changed" : ""); _historyFile = __d.SaveToHistory("TrainingShip"); } catch { }   // 바꾼 입력 수 · 목록(12/21 공주대 의견서)
+            try { var __d = BuildSaveData(); var (__n, __chg) = VehicleSaveData.DiffInputs(Database, GetDatabaseDefinition()); if (BaseMWModel is HoRang2Sea.Models.GenericPortDllModel __gm) { __gm.RunChangedCount = __n; __gm.RunChangedInputs = __chg; } __d.ChangedInputs = __chg; __d.Summary = ChartViewModel?.ChartTitleText + (__n > 0 ? $"  ·  {__n} input{(__n == 1 ? "" : "s")} changed" : ""); _historyFile = __d.SaveToHistory("TrainingShip"); } catch { }   // 바꾼 입력 수 · 목록(12/21 공주대 의견서)
         }
 
         public void OnClickLoadButton()

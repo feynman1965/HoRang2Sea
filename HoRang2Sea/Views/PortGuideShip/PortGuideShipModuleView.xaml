@@ -311,6 +311,12 @@
                                        Command="{Binding OnExportCsvButtonCommand}"
                                        Hint="Export simulation results to CSV"
                                        RibbonStyle="SmallWithText" />
+                    <dxb:BarButtonItem Name="bCompareRuns"
+                                       Content="Compare Runs"
+                                       Glyph="{iconPacks:IoniconsImage Kind=AnalyticsiOS,Brush=Purple}"
+                                       Command="{Binding CompareRunsCommand}"
+                                       Hint="Overlay the results of several runs on the same charts: the last 4 runs of this tab, runs in other tabs, and exported CSV files"
+                                       RibbonStyle="SmallWithText" />
                 </dxr:RibbonPageGroup>
 
                 <dxr:RibbonPageGroup Caption="Config" ShowCaptionButton="False">
