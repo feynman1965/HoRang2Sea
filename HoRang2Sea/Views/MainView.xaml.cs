@@ -45,16 +45,18 @@ namespace HoRang2Sea.Views
         private static readonly (string Title, string Body)[] HelpSteps = new[]
         {
             ("1. Open a model",
-             "Click Menu (top left) and choose New, then pick a model. Saved and History reopen configurations you saved or ran before. Each model opens in its own tab."),
+             "Click Home (top left) and choose New, then pick a model. Saved and History reopen configurations you saved or ran before. Each model opens in its own tab."),
             ("2. Set the inputs",
-             "Pick the layout in the window that opens (or click the coloured pill on the bottom status bar). Load a speed profile (ratio 0 to 1) with Load Profile; without one, the model's default profile is used. Edit input values in the grid if needed - keep them within Min and Max (Run asks first if a value is outside). Gray values are fixed by the model."),
+             "Pick the layout in the window that opens (or click the coloured pill on the bottom status bar). Load a speed profile (ratio 0 to 1) with Load Profile; without one, the model's default profile is used. Edit input values in the grid if needed - keep them within Min and Max (Run asks first if a value is outside). Gray values are fixed by the model. Reset Inputs brings back the default values."),
             ("3. Run the simulation",
              "Run starts or resumes the run, Pause holds it, Step Forward advances one step (1 ms) while paused, and Stop ends it - the results stay on screen until the next Run. Inputs changed during a run apply from the next Run. The state of the tab (Running, Done, Inputs changed) shows next to Input and Graph at the top."),
             ("4. See the results",
              "Switch to Graph and choose y-t, y-t (multi) or y-x. Click the first button on the left of the chart (Select Variables) and double-click outputs to add them. In a chart: drag = zoom box, right-drag = pan, wheel = zoom, double-click = fit."),
-            ("5. Active layout",
+            ("5. Compare runs",
+             "Change an input or the layout, run again and click Compare Runs. The same output of several runs is drawn in one chart: this run and the 3 before it, runs in other tabs and exported CSV files. The numbers next to each chart (such as max, mean and total) show how much the runs differ. Earlier runs are kept until you close the tab; export a run to CSV to compare it later."),
+            ("6. Active layout",
              "The coloured pill on the bottom status bar shows the current layout. Click it to switch; if a simulation is running you are asked first."),
-            ("6. Export results",
+            ("7. Export results",
              "Export CSV saves the recorded results (Step, Time_s and the outputs you choose; Graph variables picks the ones in your charts) and, next to it, a _info.txt file with the run conditions and units. Each Run also saves the input values sent to the model in %LOCALAPPDATA%\\HoRang2\\RunInputs\\<model>."),
         };
 

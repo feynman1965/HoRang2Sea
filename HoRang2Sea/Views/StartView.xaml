@@ -26,7 +26,7 @@
                     <dxb:BarButtonItem Content="HoRang2 Page" Hint="Open the HoRang2 web site (horang2.kr) in your browser" Glyph="{dx:DXImage 'SvgImages/Icon Builder/Actions_Home.svg'}" RibbonStyle="SmallWithText" ItemClick="BarButtonItem_Click_Horang2"/>
                     <dxb:BarButtonItem Content="Profile Download" Hint="Open the profile download page in your browser" Glyph="{dx:DXImage 'SvgImages/Icon Builder/Actions_Home.svg'}" RibbonStyle="SmallWithText" ItemClick="BarButtonItem_Click_Profile"/>
                     <dxb:BarButtonItem Content="Manual" Glyph="{dx:DXImage 'SvgImages/RichEdit/DocumentStatistics.svg'}" RibbonStyle="SmallWithText" IsVisible="False"/>
-                    <dxb:BarButtonItem Content="HELP" Hint="Quick guide in 6 steps: open a model, set the inputs, run, see the results, change the layout, export" Glyph="{dx:DXImage 'SvgImages/DiagramIcons/BindingEditorHelpIcon.svg'}" RibbonStyle="SmallWithText" ItemClick="BarButtonItem_Click_Help"/>
+                    <dxb:BarButtonItem Content="HELP" Hint="Quick guide in 7 steps: open a model, set the inputs, run, see the results, compare runs, change the layout, export" Glyph="{dx:DXImage 'SvgImages/DiagramIcons/BindingEditorHelpIcon.svg'}" RibbonStyle="SmallWithText" ItemClick="BarButtonItem_Click_Help"/>
                     <dxb:BarButtonItem Content="Contact us" Glyph="{dx:DXImage 'SvgImages/Business Objects/BO_Contact.svg'}" RibbonStyle="SmallWithText" IsVisible="False"/>
                 </dxr:RibbonPageGroup>
             </dxr:RibbonPage>
